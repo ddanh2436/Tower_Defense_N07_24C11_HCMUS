@@ -231,8 +231,8 @@ private:
     void finishWave();
     void handleKey(sf::Keyboard::Key k);
     void handleClick();
-    void loadTower(std::istream& s);
-    void loadEnemy(std::istream& s);
+    bool loadTower(std::istream& s);
+    bool loadEnemy(std::istream& s);
     void refreshHarmony();
     std::vector<std::pair<int, int>> waveSummary() const;
     float gateDanger() const;

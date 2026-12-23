@@ -873,6 +873,36 @@ struct Harness {
                       "9.khoa endless " + std::to_string(e));
             }
         }
+        { // Dong tru / quai hong bi bo thi dong trang thai di kem khong duoc roi vao tru / quai lien truoc.
+            cgame k;
+            g.setMode(CAMPAIGN);
+            g.loadGame(A);
+            for (const std::string kind : { "tower", "enemy" }) {
+                std::vector<size_t> at;
+                for (size_t i = 0; i < L.size(); ++i) {
+                    if (L[i].rfind(kind + " ", 0) == 0) {
+                        at.push_back(i);
+                    }
+                }
+                auto v = L;
+                v[at.at(1)] = kind + " hong";
+                for (size_t i = at[1] + 1; i < (at.size() > 2 ? at[2] : at[1] + 2); ++i) {
+                    if (v[i].rfind("tower_state ", 0) == 0) {
+                        v[i] = "tower_state 77777 9 9";
+                    }
+                    else if (v[i].rfind("enemy_state ", 0) == 0) {
+                        v[i] = "enemy_state 1 0 0 0 0 0 5 77777";
+                    }
+                }
+                load(k, 4);
+                write(B, join(v));
+                check(k.loadGame(B) && k._towers.size() + k._enemies.size() + 1 == g._towers.size() + g._enemies.size(),
+                      "9.bo dong " + kind + " hong, nap phan con lai");
+                check(kind == "tower" ? k._towers[0]->invested() == g._towers[0]->invested()
+                                      : k._enemies[0].getMoneyValue() == g._enemies[0].getMoneyValue(),
+                      "9.dong " + kind + " hong khong lam doi con lien truoc");
+            }
+        }
         { // Khong ghi duoc.
             cgame k;
             load(k, 1);

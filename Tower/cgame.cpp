@@ -1803,15 +1803,15 @@ bool cgame::peekSave(const std::string& filename, SaveInfo& o) {
 }
 
 // Dong "tower <loai> <cap> <x> <y>": bo qua neu sai loai, sai cap, ngoai o xay duoc hoac trung o.
-void cgame::loadTower(std::istream& s) {
+bool cgame::loadTower(std::istream& s) {
     std::string id;
     int lv = 0;
     float px = 0, py = 0;
     if (!(s >> id >> lv >> px >> py)) {
-        return;
+        return false;
     }
     if (!(px >= 0 && px < 1920 && py >= 0 && py < 1080)) {
-        return; // chan truoc khi doi sang int
+        return false; // chan truoc khi doi sang int
     }
     auto it = _towerBlueprints.find(id);
     const sf::Vector2i cell = _map->getGridCoordinates({ px, py });
@@ -1821,7 +1821,7 @@ void cgame::loadTower(std::istream& s) {
         ok &= _map->getGridCoordinates(t->getPosition()) != cell;
     }
     if (!ok) {
-        return;
+        return false;
     }
     int paid = 0;
     for (int l = 0; l < lv; ++l) {
@@ -1829,21 +1829,23 @@ void cgame::loadTower(std::istream& s) {
     }
     _towers.push_back(makeTower(this, id, it->second[lv - 1], cpoint(px, py), nextTowerId++));
     _towers.back()->restoreInvestment(paid);
+    return true;
 }
 
 // Dong "enemy <loai> <mau> <x> <y> <diem re>".
-void cgame::loadEnemy(std::istream& s) {
+bool cgame::loadEnemy(std::istream& s) {
     int t = -1, idx = 0;
     float hp = 0, px = 0, py = 0;
     if (!(s >> t >> hp >> px >> py >> idx) || t < 0 || t >= (int)_availableEnemyTypes.size() || hp <= 0 ||
         _enemies.size() >= 500) {
-        return;
+        return false;
     }
     addEnemy(t, 1, 0);
     cenemy& e = _enemies.back();
     e.setHealth(std::min(hp, e.getMaxHealth()));
     e.setPosition(cpoint(px, py));
     e.setPathIndex(idx);
+    return true;
 }
 
 // Tep luu la du lieu ngoai: moi so doc vao deu bi chan trong khoang hop le, loai quai la thi bo.
@@ -1857,6 +1859,7 @@ bool cgame::loadGame(const std::string& filename) {
     resetGameStats();
     const int types = (int)_availableEnemyTypes.size();
     std::string line, k;
+    bool towerOk = false, enemyOk = false; // dong bi bo thi dong trang thai di kem cung bo
     auto lim = [](auto v, auto a, auto b) { return std::max(decltype(v)(a), std::min(decltype(v)(b), v)); };
     auto list = [&](std::stringstream& s, int hi) {
         int n = 0;
@@ -1969,28 +1972,28 @@ bool cgame::loadGame(const std::string& filename) {
             }
         }
         else if (k == "tower") {
-            loadTower(s);
+            towerOk = loadTower(s);
         }
         else if (k == "aim") {
-            if (!_towers.empty()) {
+            if (towerOk) {
                 I(_towers.back()->aim, 0, cbasictower::AIM_COUNT - 1);
             }
         }
         else if (k == "tower_state") {
             int paid = 0;
             float st = 0, h = 0;
-            if (!_towers.empty() && s >> paid >> st >> h) {
+            if (towerOk && s >> paid >> st >> h) {
                 _towers.back()->restoreInvestment(lim(paid, 0, 99999));
                 _towers.back()->stun = lim(st, 0.f, 10.f);
                 _towers.back()->haste = lim(h, 0.f, 10.f);
             }
         }
         else if (k == "enemy") {
-            loadEnemy(s);
+            enemyOk = loadEnemy(s);
         }
         else if (k == "enemy_state") {
             cenemy::State q;
-            if (!_enemies.empty() &&
+            if (enemyOk &&
                 s >> q.travelled >> q.reverse >> q.immune >> q.slowT >> q.slowK >> q.skill >> q.maxHp >> q.money) {
                 q.reverse = lim(q.reverse, 0.f, 10.f);
                 q.immune = lim(q.immune, 0.f, 30.f);
