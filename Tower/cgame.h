@@ -95,6 +95,7 @@ public:
     int getMaxLives() const { return _maxLives; }
 
     bool saveGame(const std::string& filename) const; // false neu tran da xong hoac khong ghi duoc
+    void saveFailed() { deny("Không ghi được bản lưu", { 960, 540 }); }
     bool loadGame(const std::string& filename);       // can loadMap dung map truoc; false neu tep hong hoac het mang
 
     struct SaveInfo {

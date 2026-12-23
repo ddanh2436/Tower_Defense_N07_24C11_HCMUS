@@ -2195,6 +2195,21 @@ void Harness::app() {
               return true;
           } },
         { "pause", "bam 'Thoat ra menu'", [&] { return label("Thoát ra menu"); } },
+        { "confirm", "khong ghi duoc tep; bam 'Luu roi thoat'",
+          [&] {
+              std::filesystem::create_directory(save + ".tmp");
+              return label("Lưu rồi thoát");
+          } },
+        { "play", "van con do va co bao loi; ghi lai duoc; Esc",
+          [&] {
+              if (g._denyT <= 0 || g._deny != "Không ghi được bản lưu") {
+                  return false;
+              }
+              std::filesystem::remove(save + ".tmp");
+              key(VK_ESCAPE);
+              return true;
+          } },
+        { "pause", "bam 'Thoat ra menu'", [&] { return label("Thoát ra menu"); } },
         { "confirm", "bam 'Luu roi thoat'", [&] { return label("Lưu rồi thoát"); } },
         { "menu", "bam 'Choi tiep: Ngoai O, dot 1'", [&] { return label("Chơi tiếp: Ngoại Ô, đợt 1"); } },
         { "play", "ban luu dung (1 tru, dot 1); cho thang",

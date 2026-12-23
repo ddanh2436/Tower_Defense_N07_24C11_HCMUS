@@ -126,8 +126,9 @@ static GameState runGame(sf::RenderWindow& window, cgame& game, Leaderboard& lea
                 window.clear();
                 game.render(window);
                 r = showConfirmExitScreen(window);
-                if (r == GameState::ExitWithSave) {
-                    game.saveGame(saveFile);
+                if (r == GameState::ExitWithSave && !game.saveGame(saveFile)) {
+                    game.saveFailed(); // o lai tran, khong lam mat van dang choi
+                    r = GameState::Playing;
                 }
                 if (r != GameState::Playing) {
                     game.setPaused(false);
