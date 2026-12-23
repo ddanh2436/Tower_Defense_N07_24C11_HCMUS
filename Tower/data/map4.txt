@@ -20,6 +20,33 @@ layout
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 endlayout
+background assets/new/bg_manor.png
+ambient 7d8ad2
+fog 8c9ce0 26
+soil 3f6f5d
+weather clear
+light 454 478 190 6c98d8
+light 1410 380 240 54689c
+light 819 465 84 ffca70
+light 861 465 84 ffca70
+light 775 526 84 ffca70
+light 829 526 84 ffca70
+light 881 526 84 ffca70
+light 928 524 140 ffb860
+light 1352 706 180 9cc4ff
+light 892 734 210 ffc061
+light 1000 734 210 ffc061
+light 106 670 210 ffc061
+light 1186 370 210 ffc061
+light 1186 610 210 ffc061
+light 1846 670 210 ffc061
+light 466 550 210 ffc061
+light 406 1030 210 ffc061
+light 1546 1030 210 ffc061
+light 176 430 210 ffc061
+light 1768 430 210 ffc061
+light 176 730 210 ffc061
+light 1768 730 210 ffc061
 decorations
 addMainCharacterHouseAt 4 10
 addBush5At 4 10

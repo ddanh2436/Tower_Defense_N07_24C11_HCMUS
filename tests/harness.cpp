@@ -205,6 +205,7 @@ struct Harness {
     static void testProgress();
     static void testMissingFiles(sf::RenderWindow& w);
     static void testAssets();
+    static void testScenery();
     static void audit();
     static void app();
     static void perf();
@@ -430,6 +431,12 @@ void Harness::shots(unsigned W, unsigned H, const std::string& sx) {
         fill(m, 5, 1500, 11);
         g._bannerT = 0;
         frame(w, g, D + "old_map" + std::to_string(m + 1) + sx + ".png");
+        // Dat tru tren nen moi: luoi, mui ten, tam ban phai doc ro.
+        fill(m, 4, 900, 0);
+        g.handleInput(keyEv(sf::Keyboard::Num1), w);
+        g.handleInput(mouse(w, m == 1 ? V(750, 630) : m == 2 ? V(1050, 450) : V(630, 810), false), w);
+        frame(w, g, D + "place_map" + std::to_string(m + 1) + sx + ".png");
+        g.cancelPendingAction();
     }
 
     // ---- bang xep hang, gioi thieu, nhap ten, bang dot, ban tru, thieu vang, lot cong
@@ -995,6 +1002,74 @@ void Harness::testAssets() {
     check(maps.size() == 6 && all, "maps_index.txt: moi tep ban do co that");
 }
 
+// ============================================== boi canh rieng cho map cu: chi doi hinh, khong doi luat
+// Luoi 18x32 ('#' duong, 'x' bi chan, '.' xay duoc) va diem re, dung khuon cua tests/fixtures/luoi_map_cu.txt.
+// tools/make_maps.py cung doc tep do de ve vat trang tri dung o bi chan.
+static std::string gridText(const std::string& id, const cmap& m) {
+    std::ostringstream o;
+    o << id << "/" << m.branch << "\n";
+    for (int r = 0; r < m.getMapHeightTiles(); ++r) {
+        for (int c = 0; c < m.getMapWidthTiles(); ++c) {
+            const TileType t = m.getTileType(r, c);
+            o << (m.isBuildable(r, c) ? '.' : t == TileType::GRASS || t == TileType::EMPTY ? 'x' : '#');
+        }
+        o << "\n";
+    }
+    for (auto& p : m.getEnemyPath()) {
+        o << p.x << "," << p.y << " ";
+    }
+    o << "\n";
+    return o.str();
+}
+
+void Harness::testScenery() {
+    std::string now;
+    for (int i = 0; i < 4; ++i) {
+        cmap m(MAPS[i].dataFile, MAPS[i].id);
+        now += gridText(MAPS[i].id, m);
+        if (i == 3) {
+            m.forceBranch = 1;
+            m.calculateEnemyPath(MAPS[i].id);
+            now += gridText(MAPS[i].id, m);
+        }
+    }
+    std::ifstream f("../tests/fixtures/luoi_map_cu.txt");
+    std::string want, l;
+    while (std::getline(f, l)) {
+        want += l.substr(0, l.find('\r')) + "\n";
+    }
+    check(now == want, "MAP_1..4: o xay duoc, o chan, duong di (ca hai nhanh MAP_4) y het truoc khi doi boi canh");
+
+    cgame g;
+    bool all = true;
+    const int sky[] = { Fx::CLEAR, Fx::CLEAR, Fx::RAIN, Fx::CLEAR, Fx::LEAVES, Fx::SNOW };
+    for (int i = 0; i < 6; ++i) {
+        g.loadMap(MAPS[i].id, MAPS[i].dataFile);
+        all &= g.fx.weather == sky[i] && g._map->night == (i > 0);
+    }
+    check(all, "thoi tiet va anh sang cua sau map lay tu tep du lieu");
+
+    const std::string tmp = "data/_test_map.txt";
+    auto load = [&](const std::string& extra) {
+        std::ofstream(tmp) << "[MAP_1]\nlayout\n1 1\n0 0\nendlayout\n" << extra << "[/MAP_1]\n";
+        g.loadMap("MAP_1", tmp);
+        return g.fx.weather;
+    };
+    check(load("weather rain\n") == Fx::RAIN && load("") == Fx::CLEAR && load("weather bao cat\n") == Fx::CLEAR &&
+              load("weather\n") == Fx::CLEAR,
+          "khoa weather thieu, la hoac de trong: troi quang");
+    std::ostringstream err;
+    auto* old = std::cerr.rdbuf(err.rdbuf());
+    load("background assets/new/khong_co.png\nambient 101010\nfog ffffff 99\nsoil ff0000\nlight 1 1 9 ffffff\n");
+    g.renderWorld();
+    std::cerr.rdbuf(old);
+    const sf::Color px = g._ground.getTexture().copyToImage().getPixel(30, 90);
+    check(px.g > px.b + 60 && !g._map->night && !g._map->fog.a && !g._map->soil.a && g._map->lights.empty() &&
+              err.str().find("khong_co.png") != std::string::npos,
+          "thieu anh nen: ve co o vuong nhu cu, ghi loi ra stderr");
+    std::remove(tmp.c_str());
+}
+
 void Harness::test() {
     freshProgress("data/_test_progress.txt");
     sf::RenderWindow w(sf::VideoMode(1920, 1080), "t", sf::Style::None);
@@ -1008,6 +1083,7 @@ void Harness::test() {
     testProgress();
     testMissingFiles(w);
     testAssets();
+    testScenery();
     std::remove(SAVE);
     printf("%d loi\n", failed);
 }
@@ -1546,7 +1622,7 @@ void Harness::perf() {
         progress().seen.insert(i);
     }
     printf("GPU: %s\n", (const char*)glGetString(GL_RENDERER));
-    for (int m : { 0, 4, 5 }) {
+    for (int m = 0; m < 6; ++m) {
         cgame g;
         g._rng.seed(7);
         g.loadMap(MAPS[m].id, MAPS[m].dataFile);
@@ -1617,15 +1693,17 @@ void Harness::perf() {
     }
 }
 
-// Anh nho 320x270 cua bon map cu: thu nho phan giua, moi diem la trung binh 4x4.
+// Anh nho 320x270 cua bon map cu: nen kem den va suong, thu nho phan giua, moi diem la trung binh 4x4.
 void Harness::thumbs() {
     for (int i = 0; i < 4; ++i) {
-        sf::RenderTexture t;
-        t.create(1920, 1080);
-        cmap mp(MAPS[i].dataFile, MAPS[i].id);
-        mp.render(t);
-        t.display();
-        sf::Image a = t.getTexture().copyToImage(), o;
+        cgame g;
+        g.loadMap(MAPS[i].id, MAPS[i].dataFile);
+        g.renderWorld(); // tao san cac lop ve
+        g._map->render(g._world);
+        g.renderLight();
+        g.renderFog();
+        g._world.display();
+        sf::Image a = g._world.getTexture().copyToImage(), o;
         o.create(320, 270);
         for (int y = 0; y < 270; ++y) {
             for (int x = 0; x < 320; ++x) {

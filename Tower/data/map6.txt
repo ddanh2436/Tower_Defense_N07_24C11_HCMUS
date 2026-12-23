@@ -22,6 +22,8 @@ endlayout
 background assets/new/bg_snow.png
 ambient 5f6cae
 fog c8dcff 30
+soil 93a6ca
+weather snow
 waypoint 8.5 -1.5
 waypoint 8.5 8.5
 waypoint 3.5 8.5
