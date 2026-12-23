@@ -21,12 +21,11 @@ static bool isPathTile(const MapTile& tile) {
 
 // Hàm helper để tải texture
 static bool loadTextureSFML(sf::Texture& texture, const std::string& filename, bool smooth = false) {
-    if (!texture.loadFromFile(filename)) {
-        std::cerr << "Error: Could not load texture: " << filename << std::endl;
-        return false;
-    }
+    sf::Image im;
+    const bool ok = TextureManager::loadImage(im, filename); // thieu tep: hinh thay the
+    texture.loadFromImage(im);
     texture.setSmooth(smooth);
-    return true;
+    return ok;
 }
 
 cmap::cmap(const std::string& dataFilePath, const std::string& mapId) : _texturesLoaded(false) {
@@ -34,8 +33,9 @@ cmap::cmap(const std::string& dataFilePath, const std::string& mapId) : _texture
 
     loadTileTextures();
     loadMapFromTxtFile(dataFilePath, mapId);
-    // Thieu anh nen (TextureManager da ghi loi ra stderr): ve bang o vuong nhu cu, ban ngay, khong den, khong suong.
-    if (!_bgPath.empty() && !TextureManager::getTexture(_bgPath).getSize().x) {
+    // Thieu anh nen (loadImage da ghi loi ra stderr): ve bang o vuong nhu cu, ban ngay, khong den, khong suong.
+    sf::Image bg;
+    if (!_bgPath.empty() && !TextureManager::loadImage(bg, _bgPath)) {
         _bgPath.clear();
         lights.clear();
         night = false;
