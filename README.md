@@ -1,145 +1,235 @@
-🚩 TOWER DEFENSE_N07_24C11_HCMUS
+# Hồi Chuông
 
+Hồi Chuông là game thủ thành viết bằng C++17 và SFML 2.6.2 cho Windows. Quái đi theo một con đường cố định về cổng thành, người chơi đặt trụ dọc đường để chặn chúng. Điểm khác biệt nằm ở chuông: gõ chuông làm quái trong vòng quay đầu đi lùi vài giây, và bắn vào lưng quái thì bỏ qua được phần giáp trước dày.
 
-Đây là một dự án game Tower Defense cổ điển được xây dựng bằng ngôn ngữ C++ và thư viện đồ họa SFML (Simple and Fast Multimedia Library). Người chơi sẽ phải sử dụng tư duy chiến thuật để xây dựng các tháp phòng thủ, ngăn chặn các đợt tấn công của kẻ thù.
+Đây là đồ án nhóm N07, lớp 24C11, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM.
 
-[![Menu chính của game](https://i.postimg.cc/W3cscQWn/Screenshot-2025-08-07-223557.png)](https://postimg.cc/4KPDzFT7)
+## Ảnh chụp
 
-✨ TÍNH NĂNG NỔI BẬT
-   Lối chơi chiến thuật: Xây dựng và nâng cấp các loại tháp khác nhau để chống lại từng loại kẻ thù.
+![Menu chính của Hồi Chuông](docs/menu.png)
 
-🗺️ Nhiều bản đồ: Game hỗ trợ nhiều bản đồ với các đường đi của quái vật khác nhau, đòi hỏi chiến thuật riêng cho từng màn.
+![Màn chọn vùng đất, có sáu bản đồ và ba chế độ chơi](docs/ban-do.png)
 
-🌊 Hệ thống wave: 8 đợt tấn công mỗi màn (10 đợt ở Mansion). Mỗi đợt là hỗn hợp nhiều loại quái, danh sách quái mở rộng dần theo đợt, và đợt cuối là boss Wizard kèm quân hộ tống.
+![Trận đánh ở bản đồ Đồng Quê, trời mưa](docs/dong-que.png)
 
-💰 Kinh tế: Bắt đầu với 260 vàng. Dọn xong mỗi đợt được thưởng vàng, và gọi đợt tiếp theo sớm (phím N) được thưởng thêm theo số giây bỏ qua.
+![Trận đánh trong game, có thanh Âm, các nút kỹ năng Q, W, R và năm ô chọn trụ](docs/hoi-chuong.png)
 
-🛡️ Giáp (Armour): Mỗi loại quái có chỉ số giáp trừ thẳng vào **từng phát bắn**. Rider có giáp 9 nên mũi tên 18 sát thương chỉ còn 9, trong khi đạn pháo 46 vẫn vào 37. Đây là lý do bạn phải trộn cả hai loại trụ chứ không spam một loại.
+![Bản đồ Dinh Thự, có đèn và vườn đêm trăng](docs/dinh-thu.png)
 
-🔮 Kỹ năng Rain of Fire: Lấy cảm hứng từ Kingdom Rush - nhấn **R** (hoặc nút góc dưới trái) rồi click lên bản đồ để gọi một đòn sát thương diện rộng **bỏ qua giáp**, hồi chiêu 25 giây. Rất hợp để cứu một đợt quái giáp dày đang sắp lọt.
+![Bản đồ Đỉnh Tuyết, đường đi cắt nhau trong tuyết](docs/dinh-tuyet.png)
 
-👀 Xem trước đợt tới: Banner trên đỉnh màn hình liệt kê chính xác đợt sau gồm những loại quái nào, bao nhiêu con, giáp bao nhiêu - để bạn chọn trụ theo đúng thứ sắp tới.
+## Chạy nhanh bằng CMake
 
-💀 Boss lọt lưới mất nhiều mạng hơn: Rider/Rat mất 2 mạng, Wizard Boss mất 5 mạng.
+Yêu cầu: CMake 3.16 trở lên, trình biên dịch C++17 (MSVC hoặc MinGW-w64), và git. Lần build đầu tiên, CMake tự tải SFML 2.6.2 từ GitHub nên cần có mạng.
 
-🖥️ Tự động vừa mọi độ phân giải: Game được thiết kế trên khung 1920x1080 và tự letterbox vào màn hình thật, nên giao diện không bị lệch hay tràn ra ngoài trên máy có độ phân giải khác.
+```
+cmake -S . -B build
+cmake --build build --config Release
+cmake --build build --config Release --target run
+```
 
-♞♜ Đa dạng kẻ thù và tháp:
+Sau khi build xong, có thể bấm đúp `Tower.exe` trong thư mục build (với Visual Studio là `build\Release\Tower.exe`). Game tự tìm thư mục `Tower/` chứa `assets/` và `data/`.
 
-Kẻ thù: Nhiều loại quái vật với các chỉ số máu, tốc độ, và giá trị tiền thưởng khác nhau (Goblin, Sói, Ong, Slime, v.v.).
+## Bằng Visual Studio
 
-Tháp: Hai loại tháp có vai trò khác hẳn nhau, mỗi loại 3 cấp nâng cấp:
+Mở `Tower.sln`, chọn x64 và cấu hình Debug hoặc Release. Thư mục `include/` và `lib/` đã có sẵn trong repo. Các DLL của SFML 2.6.2 (bản Visual C++ 64-bit) phải tự tải từ sfml-dev.org và đặt cạnh `Tower.exe`. Nếu chạy từ Visual Studio mà game báo thiếu `assets` hoặc `data`, hãy đặt hai thư mục đó cạnh `Tower.exe` hoặc chạy từ thư mục `Tower/`.
 
-  • Archer Tower (60 vàng): rẻ, tầm xa, bắn nhanh, sát thương đơn mục tiêu.
+Lưu ý: các thay đổi gần đây nhất chỉ được build và thử bằng CMake với MinGW. Chưa thử lại bằng Visual Studio.
 
-  • Cannon Tower (110 vàng): đắt, tầm gần, bắn chậm, gây sát thương lan (splash) cho cả nhóm quái đứng gần điểm nổ.
+## Cách chơi
 
-Đạn tự động bám theo mục tiêu, nên tháp không còn bắn hụt vào quái đang di chuyển. Tháp luôn ưu tiên bắn con quái đi xa nhất trên đường - con nguy hiểm nhất.
+### Phím
 
-💾 Hệ thống lưu/tải game: Người chơi có thể lưu lại tiến trình của mình và tiếp tục chơi sau.
+| Phím, chuột | Tác dụng |
+|---|---|
+| 1 đến 5 | Chọn trụ để đặt: 1 Cung, 2 Pháo, 3 Cột Băng, 4 Cột Sét, 5 Nỏ Xuyên |
+| Chuột trái | Đặt trụ tại ô hợp lệ; bấm vào trụ đã xây để chọn nó |
+| Giữ Shift | Sau khi đặt, tiếp tục đặt cùng loại trụ |
+| Chuột phải | Hủy thao tác đang chờ |
+| U | Nâng cấp trụ đang chọn |
+| X | Bán trụ đang chọn. Bấm hai lần trong 2,5 giây để xác nhận |
+| N | Gọi đợt tiếp theo sớm, được thưởng vàng |
+| Space | Đổi tốc độ 1x, 2x, 3x |
+| Q | Hồi Chuông (Âm 100) |
+| W | Ngân Dài (Âm 60) |
+| R | Mưa Lửa |
+| Esc | Hủy thao tác đang chờ. Nếu không có thao tác nào, mở menu tạm dừng |
+| 1, 2 | Chọn một trong hai thẻ sự kiện khi được hỏi |
 
-🥇 Bảng xếp hạng (Leaderboard): Ghi lại điểm số cao của người chơi, bao gồm tên, điểm, số quái đã diệt và thời gian hoàn thành.
+Nút tạm dừng và nút tốc độ cũng nằm ở góc trên bên phải màn hình.
 
-🎵 Quản lý âm thanh: Tùy chỉnh âm lượng nhạc nền, hiệu ứng âm thanh, và có thể bật/tắt chúng trong phần cài đặt.
+### Trụ
 
-🎨 Đồ họa và hiệu ứng: Game sử dụng các sprite và animation để tạo ra trải nghiệm sống động.
+Mỗi trụ có ba cấp. Giá trong bảng là giá xây (cấp 1) và giá nâng lên cấp 2, cấp 3.
 
-🖥️ Giao diện người dùng (UI) đầy đủ: Bao gồm menu chính, màn hình chọn bản đồ, màn hình cài đặt, menu tạm dừng trong game và các thông báo khác.
+| Trụ | Xây, cấp 2, cấp 3 (vàng) | Tầm bắn | Hồi (giây mỗi phát) | Sát thương | Đặc điểm |
+|---|---|---|---|---|---|
+| Cung | 60, 90, 140 | 160, 190, 225 | 0,8; 0,65; 0,5 | 14, 24, 36 | Đơn mục tiêu, rẻ, bắn nhanh |
+| Pháo | 110, 165, 240 | 135, 155, 175 | 1,8; 1,6; 1,4 | 60, 101, 156 | Nổ lan, bắn chậm, không bắn trúng quái bay |
+| Cột Băng | 90, 135, 207 | 140, 155, 172 | 1,0; 0,9; 0,8 | 10, 18, 28 | Làm chậm 35%, 42%, 50% trong 2; 2,2; 2,5 giây, có nổ nhỏ |
+| Cột Sét | 120, 180, 276 | 150, 165, 182 | 1,5; 1,4; 1,25 | 29, 48, 74 | Sét nhảy qua 4, 5, 6 quái |
+| Nỏ Xuyên | 140, 210, 322 | 240, 265, 290 | 2,2; 2,0; 1,8 | 36, 59, 92 | Mũi tên xuyên qua 3, 4, 5 quái |
 
-🛠️ CÀI ĐẶT VÀ YÊU CẦU
+Mỗi trụ cùng loại đang có làm giá trụ tiếp theo tăng thêm 25% giá gốc. Mục tiêu mặc định của trụ là quái đi xa nhất trên đường. Trong bảng trụ có thể đổi sang Cuối (quái vừa vào đường), Khỏe (quái nhiều máu nhất) hoặc Gần.
 
-Yêu cầu hệ thống:
+Khi bán, trụ hoàn lại 75% vốn đã bỏ ra. Nâng cấp Thợ Tháo Dỡ trong Lò Đúc nâng tỉ lệ này lên tối đa 90%.
 
-🖥 Hệ điều hành: Windows.
+### Giáp trước và giáp lưng
 
-Một trình biên dịch C++ hỗ trợ C++17 trở lên (ví dụ: Visual Studio 2019/2022).
+Mỗi loại quái có hai chỉ số giáp: giáp trước và giáp lưng. Đòn đánh từ phía trước bị trừ giáp trước, đòn từ phía sau bị trừ giáp lưng. Đòn từ hai bên dùng trung bình của hai chỉ số. Mỗi phát bị trừ đúng bằng giáp, và luôn còn ít nhất 1 sát thương.
 
-📚 Thư viện cần thiết
-SFML (>= 2.5.1): Thư viện đồ họa và đa phương tiện chính của dự án.
+Gõ Hồi Chuông làm quái quay đầu đi lùi, nên trụ bắn vào lưng chúng. Lưng thường mỏng hơn, và nâng cấp Mũi Tẩm Bạc cộng thêm sát thương khi bắn vào lưng. Mưa Lửa bỏ qua giáp hoàn toàn.
 
-Bạn cần tải bản phù hợp với trình biên dịch của mình (ví dụ: Visual C++ 15 (2017) - 64-bit).
+### Hòa âm
 
-Hãy chắc chắn rằng bạn đã thiết lập đúng các đường dẫn Include Directories và Library Directories trong project, cũng như liên kết các file .lib cần thiết (sfml-graphics-d.lib, sfml-window-d.lib, sfml-system-d.lib, sfml-audio-d.lib, v.v. cho Debug và không có -d cho Release).
+Đặt các loại trụ khác nhau gần nhau để có Hòa âm. Mỗi loại trụ khác đứng trong bán kính 200 đơn vị cộng thêm 30% sát thương cho trụ đó (tính tối đa 4 loại). Khi đang đặt trụ, game vẽ đường nối và hiển thị mức Hòa âm.
 
-🌳📁 Cấu trúc thư mục
-Để dự án chạy đúng, hãy đảm bảo các thư mục được sắp xếp như sau:
+### Kỹ năng
 
-Tower/
-|-- Tower.vcxproj
-|-- MainPrg.cpp
-|-- cgame.cpp
-|-- cgame.h
-|-- cmap.cpp
-|-- cmap.h
-|-- GameView.cpp
-|-- GameView.h
-|-- ... (các file .cpp và .h khác)
-|
-|-- assets/
-|   |-- pixel_font.ttf
-|   |-- menu_background.png
-|   |-- menu_music.ogg
-|   |-- game_music.ogg
-|   |-- ... (tất cả các file hình ảnh và âm thanh khác)
-|
-|-- data/
-|   |-- maps_index.txt
-|   |-- map1.txt
-|   |-- map2.txt
-|   |-- map3.txt
-|   |-- map4.txt
-|   |-- savegame.txt
-|   |-- leaderboards.txt
-|
-|-- include/
-|   |-- SFML/
-|       |-- (Toàn bộ các file header của SFML)
-|
-|-- lib/
-|   |-- (Toàn bộ các file .lib của SFML)
-|
-|-- bin/
-    |-- (Toàn bộ các file .dll của SFML)
-Lưu ý quan trọng: File thực thi (.exe) sau khi biên dịch cần nằm cùng cấp với thư mục assets/ và data/ để game có thể tìm thấy tài nguyên.
+- **Q, Hồi Chuông**: quái trong bán kính 220 (có thể tăng bằng Chuông Lớn) quay đầu đi lùi 3 giây. Quái bay đi lùi nhanh gấp đôi. Mộc Nhân chỉ bị đẩy lùi 1,5 giây. Sau khi bị gõ, quái không bị gõ lại trong lúc đang quay đầu và thêm 8 giây sau đó. Nấm Bịt Tai miễn chuông hoàn toàn. Tốn 100 Âm.
+- **W, Ngân Dài**: trụ trong bán kính 200 bắn nhanh hơn 40% trong 6 giây, và gỡ tê liệt. Tốn 60 Âm.
+- **R, Mưa Lửa**: sao băng rơi xuống một vùng bán kính 115 và gây sát thương bỏ qua giáp. Sát thương tăng theo đợt. Hồi chiêu 25 giây, giảm theo Lò Sao Băng.
 
-🚀 CÁCH SỬ DỤNG
+Âm bắt đầu từ 50 (cộng thêm Dư Âm), tối đa 100. Âm tăng 1 mỗi giây khi đang trong đợt và 5 mỗi khi tiêu diệt một quái.
 
-Biên dịch game: Mở dự án Tower.vcxproj trong Visual Studio, chọn cấu hình Debug hoặc Release, và biên dịch dự án. Đảm bảo rằng các thư viện SFML đã được liên kết đúng.
+### Vàng và mạng
 
-Chạy game: Chạy file Tower.exe đã được tạo ra.
+- Bắt đầu với 260 vàng ở màn 1 đến 3, 400 ở màn 4, 320 ở màn 5 và 6. Cộng thêm Kho Vàng.
+- Bắt đầu với 15 mạng, cộng thêm Tường Dày. Mỗi quái lọt cổng làm mất số mạng ghi trong bảng quái.
+- Diệt quái được thưởng vàng theo loại. Dọn sạch một đợt được thưởng 30 vàng cộng 12 vàng nhân với số thứ tự của đợt đó.
+- Giữa hai đợt có 12 giây nghỉ. Gọi đợt sớm được thưởng số giây còn lại nhân với Tù Và (4 vàng mỗi giây ở cấp gốc, nhân đôi trong Thử thách).
 
-Menu chính: Hiển thị các tuỳ chọn trong game.
+## Màn chơi và chế độ
 
-New Game: Bắt đầu một màn chơi mới. Bạn sẽ được chuyển đến màn hình chọn bản đồ.
+### Sáu màn
 
-Load Game: Tải lại màn chơi đã được lưu từ file data/savegame.txt.
+| Màn | Tên | Số đợt | Vàng đầu màn |
+|---|---|---|---|
+| 1 | Ngoại Ô | 8 | 260 |
+| 2 | Thị Trấn | 8 | 260 |
+| 3 | Đồng Quê | 8 | 260 |
+| 4 | Dinh Thự | 10 | 400 |
+| 5 | Rừng Sương | 10 | 320 |
+| 6 | Đỉnh Tuyết | 10 | 320 |
 
-Leaderboard: Xem bảng xếp hạng điểm cao.
+Màn 1 đến 3 có 8 đợt. Màn 4 đến 6 có 10 đợt. Đợt cuối có boss: Phù Thủy ở màn 1 đến 4, và các đợt soạn sẵn của màn 5, 6 có thêm Phù Thủy hoặc Mộc Nhân.
 
-Settings: Tùy chỉnh âm thanh của game.
+### Chế độ
 
-Exit: Thoát khỏi trò chơi.
+- **Chiến dịch**: thắng lần đầu được 20 mảnh đồng, thắng lại được 8 mảnh, mỗi sao vượt mức cũ được thêm 10 mảnh. Số sao: không để lọt con nào là 3 sao, còn ít nhất một nửa số mạng là 2 sao, còn lại là 1 sao.
+- **Vô tận**: không giới hạn số đợt. Cứ 10 đợt có thêm Phù Thủy. Game ghi lại đợt xa nhất và cho 2 mảnh đồng mỗi đợt khi kết thúc.
+- **Thử thách**: mở khi màn đó đạt 3 sao trong Chiến dịch. Quái nhiều máu hơn, mạng tối đa là 5 dù có Tường Dày, và gọi đợt sớm được vàng gấp đôi. Thắng lần đầu được 40 mảnh, các lần sau 12 mảnh.
 
-⚔️⚔️ Trong game:
+Bảng xếp hạng tính điểm bằng số quái hạ × 100, trừ số giây đã chơi, và không âm.
 
-♜ Xây tháp: Thanh chọn trụ nằm ở góc dưới bên phải. Nhấn vào một loại trụ (di chuột lên trụ để xem bảng chỉ số: giá, sát thương, tầm bắn, tốc độ bắn, bán kính nổ), khi đó toàn bộ các ô có thể xây sẽ sáng lên màu xanh lá, kèm vòng tròn hiển thị tầm bắn tại vị trí con trỏ. Nhấn chuột trái vào một ô xanh để đặt tháp.
+### Lò Đúc
 
-Người chơi có thể xây, nâng cấp và bán tháp bất cứ lúc nào - kể cả trong lúc đang có đợt tấn công và trong thời gian nghỉ giữa hai đợt.
+Lò Đúc dùng mảnh đồng để mua nâng cấp vĩnh viễn. Mỗi nâng cấp có ba bậc, bậc 1, 2, 3 tốn lần lượt 20, 40, 70 mảnh. Có thể hoàn toàn bộ mảnh đã tiêu miễn phí.
 
-⚒ Nâng cấp/Bán tháp: Nhấn chuột trái vào một tháp đã xây để hiện bảng điều khiển, vòng tròn tầm bắn và chỉ số của tháp. Nút UPGRADE sẽ bị làm mờ nếu bạn chưa đủ vàng.
+| Nâng cấp | Bậc 1, 2, 3 |
+|---|---|
+| Kho Vàng | +20, +40, +60 vàng đầu màn |
+| Tường Dày | +1, +2, +3 mạng tối đa |
+| Thợ Tháo Dỡ | Bán trụ hoàn 80%, 85%, 90% vốn (gốc 75%) |
+| Mũi Tẩm Bạc | +10%, +20%, +30% sát thương vào lưng |
+| Chuông Lớn | +10%, +20%, +30% bán kính Hồi Chuông |
+| Dư Âm | +10, +20, +30 Âm đầu màn |
+| Lò Sao Băng | Mưa Lửa hồi nhanh hơn 2, 4, 6 giây |
+| Tù Và | Gọi đợt sớm được 5, 6, 7 vàng mỗi giây (gốc 4) |
 
-▶️ Bắt đầu đợt tấn công: Nhấn phím N hoặc nhấn nút "START WAVE" ở giữa phía dưới màn hình. Gọi đợt sớm trong lúc nghỉ sẽ được thưởng vàng.
+### Thẻ sự kiện
 
-⏸ Tạm dừng: Nhấn Esc. Nếu đang chọn trụ hoặc đang mở bảng điều khiển tháp, Esc sẽ hủy thao tác đó trước; nhấn Esc lần nữa mới mở menu tạm dừng.
+Sau các đợt 2, 5, 8 (và mỗi 3 đợt trong Vô tận), game đưa ra hai trong năm thẻ ngẫu nhiên. Chọn bằng phím 1, 2, hoặc bấm Bỏ qua.
 
-⏩ Tua nhanh: Nhấn phím Space hoặc nút tua nhanh ở góc trên bên phải để đổi tốc độ giữa 1x / 2x / 3x. Tốc độ hiện tại hiển thị ngay dưới nút.
+| Thẻ | Được | Mất |
+|---|---|---|
+| Trăng Đỏ | Âm nhận gấp đôi | Quái nhanh hơn 20% |
+| Sương Dày | Vàng rơi thêm 25% | Tầm mọi trụ giảm 15% |
+| Giông Tố | Sét đánh quái mỗi 3 giây | Âm không tự hồi |
+| Chợ Rong | Nhận ngay 3 mạng | Trả 150 vàng |
+| Đêm Lặng | Qua đợt được thưởng 80 vàng | Không gõ được chuông |
 
-🔥 Rain of Fire: Nhấn **R** hoặc nút ở góc dưới bên trái để kích hoạt, sau đó click vào vị trí muốn đánh. Vòng tròn đỏ theo con trỏ cho biết phạm vi. Nút hiển thị thời gian hồi chiêu còn lại.
+### Sổ Quái
 
-🎯 Mục tiêu:
+Sổ Quái ghi lại các loại quái đã gặp trong trận, với máu, tốc độ, giáp trước, giáp lưng và tác dụng đặc biệt. Quái chưa gặp hiện là "???" và không có thông tin.
 
-Ngăn chặn kẻ thù đi đến cuối con đường. Mỗi kẻ thù lọt qua sẽ làm bạn mất một mạng (bạn có 15 mạng). Bạn sẽ thua cuộc khi mất hết mạng. ❤️
+## Quái
 
-Sống sót qua tất cả các đợt tấn công để chiến thắng màn chơi! 
+| Tên | Máu | Tốc độ | Giáp trước / lưng | Mất mạng | Đặc điểm |
+|---|---|---|---|---|---|
+| Yêu Tinh | 120 | 20 | 0 / 0 | 1 | Quái cơ bản |
+| Sói | 60 | 35 | 0 / 0 | 1 | Chạy nhanh, máu mỏng |
+| Ong | 250 | 15 | 4 / 2 | 1 | Bay, Pháo không bắn tới |
+| Nhớt | 150 | 20 | 2 / 1 | 1 | Quái cơ bản có giáp nhẹ |
+| Nhớt Chúa | 150 | 20 | 3 / 1 | 1 | Chết thì tách thành hai Nhớt |
+| Kỵ Sĩ | 200 | 30 | 12 / 3 | 2 | Giáp trước dày |
+| Chuột Cống | 400 | 20 | 7 / 3 | 2 | Máu trâu, giáp đều |
+| Phù Thủy | 1400 | 15 | 12 / 4 | 5 | Boss cuối đợt |
+| Lính Khiên | 170 | 18 | 14 / 0 | 1 | Khiên chặn phía trước, lưng để trần |
+| Ốc Thạch | 260 | 12 | 0 / 16 | 1 | Vỏ đá che lưng, không nên gõ chuông |
+| Dơi Nến | 90 | 32 | 0 / 0 | 1 | Bay, chuông đẩy lùi gấp đôi |
+| Thầy Quạ | 170 | 17 | 0 / 0 | 1 | Hồi máu cho quái xung quanh |
+| Nấm Bịt Tai | 220 | 20 | 4 / 4 | 1 | Miễn chuông |
+| Mộc Nhân | 1400 | 9 | 10 / 4 | 15 | Trùm. Dậm đất làm trụ quanh nó tê liệt 2 giây |
 
-![](https://i.postimg.cc/RF2KmVrY/Readme-Image.png)
+Máu trong bảng là máu gốc, tăng dần theo đợt và theo màn.
+
+## Cho người phát triển
+
+### Cấu trúc thư mục
+
+```
+Tower/           mã nguồn game (cgame*, cmap, screens, gamedata, meta, ...)
+Tower/data/      bản đồ (map1.txt đến map6.txt), maps_index.txt
+Tower/assets/    hình ảnh, âm thanh, font VT323
+tests/           harness.cpp, spec.cpp, các tệp mẫu trong fixtures/
+tools/           bench.py và các script make_*.py vẽ lại hình
+docs/            ảnh chụp cho README
+```
+
+### Chạy test
+
+```
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+`test`, `audit` (soát giao diện) và `app` (đi trọn các màn hình) nằm trong `tests/harness.cpp`; `spec` (luật chơi, tệp lưu hỏng) nằm trong `tests/spec.cpp`. Tất cả chạy với cửa sổ ẩn.
+
+### Đo cân bằng
+
+```
+python tools/bench.py
+python tools/bench.py --maps 1 2 3 --mode thuthach
+```
+
+Script cho bot chơi từng bản đồ bằng từng loại trụ và in tỉ lệ thắng. Mặc định chạy 72 ván mỗi ô, cho sáu bản đồ. Cần có `build/h.exe`. Các tùy chọn đầy đủ xem bằng `python tools/bench.py --help`.
+
+### Vẽ lại hình
+
+Các script `tools/make_enemies.py`, `make_icons.py`, `make_maps.py`, `make_sfx.py`, `make_towers.py` tạo hình và âm thanh vào `Tower/assets/new/`. Cần Python có Pillow và numpy (`pip install pillow numpy`).
+
+### Thêm bản đồ
+
+1. Tạo tệp `Tower/data/mapN.txt` với một khối `[MAP_N]` ... `[/MAP_N]`. Khối này có:
+   - `layout` ... `endlayout`: lưới ô, mỗi dòng là các mã ô cách nhau bằng khoảng trắng.
+   - `decorations` ... `enddecorations`: vật trang trí.
+   - Các khóa cấu hình, đọc trong `Tower/cmap.cpp`:
+     - `background <đường dẫn ảnh>`
+     - `ambient <hex>`: bật chế độ ban đêm với màu ánh sáng nền.
+     - `fog <hex> <alpha>`
+     - `soil <hex>`
+     - `weather rain|leaves|snow`: thời tiết, mặc định là không có.
+     - `waypoint <y> <x>`: các điểm dẫn đường, theo thứ tự đi.
+     - `light <x> <y> <bán kính> <hex>`: đèn.
+2. Thêm một dòng vào `Tower/data/maps_index.txt`: `MAP_N,Tên hiển thị,data/mapN.txt`.
+
+Bản đồ thứ 7 trở đi cần sửa thêm trong code. Hệ số máu `hpScale` trong `Tower/gamedata.cpp`, kịch bản đợt `script()`, và các mảng thumbnail, mô tả trong `Tower/screens.cpp` đều được khai báo cố định cho sáu bản đồ.
+
+### Dữ liệu lưu
+
+Các tệp sau được game tự tạo trong `Tower/data/` và không đưa lên git: `savegame.txt` (ván đang chơi), `leaderboards.txt` (bảng xếp hạng), `progress.txt` (mảnh đồng, nâng cấp, sao, kỷ lục, quái đã gặp).
+
+## Giấy phép tài nguyên
+
+Font VT323 theo giấy phép SIL Open Font License, xem `Tower/assets/VT323-OFL.txt`.

@@ -93,6 +93,9 @@ public:
     void restoreInvestment(int totalCost) { _totalCostInvested = totalCost; }
 
     int invested() const { return _totalCostInvested; }
+    // Cho ban luu: tru vua bam ban thi da nhan vang, tru vua bam nang cap thi da tra vang.
+    bool isSold() const { return _currentState == State::SELLING; }
+    int paidLevel() const { return _pendingUpgradeData ? _pendingUpgradeData->level : _level; }
 
 protected:
     cbasictower(cgame* game, const std::string& typeId, const TowerLevelData& initialLevelData, const cpoint& position,

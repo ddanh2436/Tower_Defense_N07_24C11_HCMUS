@@ -99,7 +99,7 @@ public:
 
     struct SaveInfo {
         std::string map;
-        int wave = 0, lives = 0, mode = CAMPAIGN;
+        int wave = 0, lives = 0, mode = CAMPAIGN, fighting = 0;
     };
 
     static bool peekSave(const std::string& filename, SaveInfo& out);
@@ -123,7 +123,10 @@ public:
 
     int mode() const { return _mode; }
 
-    int stars() const { return !_levelWon ? 0 : _lives >= _maxLives ? 3 : _lives * 2 >= _maxLives ? 2 : 1; }
+    // 3 sao la khong de lot con nao: mua lai mang o Cho Rong khong tinh.
+    int stars() const {
+        return !_levelWon ? 0 : _leaks.empty() && _lives >= _maxLives ? 3 : _lives * 2 >= _maxLives ? 2 : 1;
+    }
 
     std::string hint() const; // mot cau goi y cho man ket thuc, dua tren con da lot cong
     int settle();             // ket so mot lan khi het tran: cong manh dong, tra ve so vua nhan
@@ -210,6 +213,7 @@ private:
     void addEnemy(int type, float hpK, float at);
     float hpScale(int wave) const;
     int fireDamage() const;
+    static int wavesFor(const std::string& map, int mode);
     int totalWavesForCurrentMap() const;
     std::vector<int> makeWaveComposition(int waveNumber);
     void ensurePendingWave();

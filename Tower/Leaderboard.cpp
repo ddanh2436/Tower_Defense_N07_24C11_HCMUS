@@ -32,8 +32,14 @@ void Leaderboard::loadFromFile(const std::string& filename) {
     int enemies;
     float time;
 
-    while (file >> score >> enemies >> time) { 
-        std::getline(file, name);
+    // Doc tung dong: dong hong chi mat chinh no, khong keo mat cac dong sau.
+    for (std::string line; std::getline(file, line);) {
+        std::stringstream s(line);
+        if (!(s >> score >> enemies >> time)) {
+            continue;
+        }
+        name.clear();
+        std::getline(s, name);
         if (!name.empty() && name[0] == ' ') {
             name.erase(0, 1);
         }
@@ -53,22 +59,17 @@ void Leaderboard::loadFromFile(const std::string& filename) {
 }
 
 void Leaderboard::saveToFile(const std::string& filename) const {
-    std::ofstream file(filename);
-    if (!file.is_open()) {
-        std::cerr << "\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cerr << "FATAL ERROR: Could not open leaderboard file for writing at: " << filename << std::endl;
-        std::cerr << "POSSIBLE FIX: Please create a folder named 'data' in your project's root directory." << std::endl;
-        std::cerr << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n" << std::endl;
-        return;
-    }
+    const std::string tmp = filename + ".tmp";
+    std::ofstream file(tmp);
     for (const auto& entry : _scores) {
         file << entry.score << " " << entry.enemiesDefeated << " " << entry.timeTaken << " " << entry.playerName;
         if (entry.mode != CAMPAIGN) {
             file << '\t' << entry.mode;
         }
-        file << std::endl;
+        file << '\n';
     }
-    std::cout << "Leaderboard data successfully saved to " << filename << std::endl;
+    file.close();
+    replaceFile(tmp, filename, bool(file));
 }
 
 const std::vector<ScoreEntry>& Leaderboard::getScores() const {

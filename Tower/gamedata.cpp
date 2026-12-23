@@ -378,8 +378,12 @@ float cgame::hpScale(int w) const {
     return m * std::pow(1.22f, (float)std::min(w - 1, 9)) * std::pow(1.12f, (float)std::max(0, w - 10));
 }
 
+int cgame::wavesFor(const std::string& map, int mode) {
+    return mode == ENDLESS ? 9999 : map >= "MAP_4" ? 10 : 8;
+}
+
 int cgame::totalWavesForCurrentMap() const {
-    return _mode == ENDLESS ? 9999 : _currentMapId >= "MAP_4" ? 10 : 8;
+    return wavesFor(_currentMapId, _mode);
 }
 
 using WaveDef = std::vector<std::pair<int, int>>; // (loai, so luong)

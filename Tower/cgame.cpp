@@ -1740,12 +1740,12 @@ bool cgame::saveGame(const std::string& filename) const {
     }
     int n = 0;
     for (auto& t : _towers) {
-        n += !t->isPendingRemoval();
+        n += !t->isSold();
     }
     f << "\ntowers_count " << n;
     for (auto& t : _towers) {
-        if (!t->isPendingRemoval()) {
-            f << "\ntower " << t->getTypeId() << " " << t->getLevel() << " " << t->getPosition().x << " "
+        if (!t->isSold()) {
+            f << "\ntower " << t->getTypeId() << " " << t->paidLevel() << " " << t->getPosition().x << " "
               << t->getPosition().y << "\naim " << t->aim << "\ntower_state " << t->invested() << " " << t->stun << " "
               << t->haste;
         }
@@ -1766,12 +1766,7 @@ bool cgame::saveGame(const std::string& filename) const {
     }
     f << std::endl;
     f.close();
-    if (!f) {
-        return false;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, filename, ec);
-    return !ec;
+    return replaceFile(tmp, filename, bool(f));
 }
 
 bool cgame::peekSave(const std::string& filename, SaveInfo& o) {
@@ -1789,6 +1784,9 @@ bool cgame::peekSave(const std::string& filename, SaveInfo& o) {
         else if (k == "wave") {
             s >> o.wave;
         }
+        else if (k == "wave_in_progress") {
+            s >> o.fighting;
+        }
         else if (k == "lives") {
             s >> o.lives;
         }
@@ -1799,10 +1797,12 @@ bool cgame::peekSave(const std::string& filename, SaveInfo& o) {
             }
         }
     }
-    return !o.map.empty() && o.lives > 0;
+    // Dot vuot dot cuoi, hoac da xong dot cuoi: khong con gi de choi tiep.
+    const int last = wavesFor(o.map, o.mode);
+    return !o.map.empty() && o.lives > 0 && o.wave <= last && (o.wave < last || o.fighting > 0);
 }
 
-// Dong "tower <loai> <cap> <x> <y>": bo qua neu sai loai, sai cap, ngoai ban do hoac trung o.
+// Dong "tower <loai> <cap> <x> <y>": bo qua neu sai loai, sai cap, ngoai o xay duoc hoac trung o.
 void cgame::loadTower(std::istream& s) {
     std::string id;
     int lv = 0;
@@ -1810,10 +1810,13 @@ void cgame::loadTower(std::istream& s) {
     if (!(s >> id >> lv >> px >> py)) {
         return;
     }
+    if (!(px >= 0 && px < 1920 && py >= 0 && py < 1080)) {
+        return; // chan truoc khi doi sang int
+    }
     auto it = _towerBlueprints.find(id);
     const sf::Vector2i cell = _map->getGridCoordinates({ px, py });
-    bool ok = it != _towerBlueprints.end() && lv > 0 && size_t(lv) <= it->second.size() && px >= 0 && py >= 0 &&
-              cell.x < 32 && cell.y < 18;
+    bool ok = it != _towerBlueprints.end() && lv > 0 && size_t(lv) <= it->second.size() &&
+              _map->isBuildable(cell.y, cell.x);
     for (auto& t : _towers) {
         ok &= _map->getGridCoordinates(t->getPosition()) != cell;
     }
@@ -1850,7 +1853,6 @@ bool cgame::loadGame(const std::string& filename) {
         return false;
     }
     std::ifstream f(filename);
-    const int oldMode = _mode;
     _mode = info.mode;
     resetGameStats();
     const int types = (int)_availableEnemyTypes.size();
@@ -2011,11 +2013,6 @@ bool cgame::loadGame(const std::string& filename) {
     }
     capLives();
     _totalWaves = totalWavesForCurrentMap();
-    if (_currentWave > _totalWaves || (_currentWave == _totalWaves && !_waveInProgress)) {
-        _mode = oldMode;
-        resetGameStats();
-        return false;
-    }
     _pendingWaveNumber = !_waveInProgress && !_pendingWaveQueue.empty() ? _currentWave + 1 : -1;
     if (_waveInProgress) {
         _inIntermission = false;

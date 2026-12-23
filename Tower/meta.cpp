@@ -1,7 +1,9 @@
 #include "meta.h"
 #include "ui.h"
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 const char* const MODE_NAME[MODE_COUNT] = { "Chiến dịch", "Vô tận", "Thử thách" };
 const int UP_COST[3] = { 20, 40, 70 };
@@ -47,7 +49,9 @@ void Progress::load() {
         std::string k;
         s >> k;
         if (k == "shards") {
-            s >> shards;
+            if (int v; s >> v) {
+                shards = std::max(0, std::min(9999999, v));
+            }
         }
         else if (k == "up") {
             for (int& l : up) {
@@ -60,7 +64,7 @@ void Progress::load() {
         else if (k == "stars" || k == "best") {
             std::string m;
             int v;
-            if (s >> m >> v) {
+            if (s >> m >> v && v >= 0 && v <= (k == "stars" ? 3 : 9999)) {
                 (k == "stars" ? stars : best)[m] = v;
             }
         }
@@ -80,11 +84,27 @@ void Progress::load() {
             s >> reduceFx;
         }
     }
-    shards = std::max(0, shards);
+}
+
+bool replaceFile(const std::string& tmp, const std::string& file, bool written) {
+    std::error_code ec;
+    if (written) {
+        std::filesystem::rename(tmp, file, ec);
+    }
+    if (!written || ec) {
+        std::cerr << "Khong ghi duoc: " << file << std::endl;
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
+    return true;
 }
 
 void Progress::save() const {
-    std::ofstream f(file);
+    if (file.empty()) {
+        return;
+    }
+    const std::string tmp = file + ".tmp";
+    std::ofstream f(tmp);
     f << "shards " << shards << "\nup";
     for (int l : up) {
         f << ' ' << l;
@@ -103,4 +123,6 @@ void Progress::save() const {
         f << ' ' << v;
     }
     f << "\nreducefx " << reduceFx << '\n';
+    f.close();
+    replaceFile(tmp, file, bool(f));
 }

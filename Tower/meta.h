@@ -21,6 +21,9 @@ struct UpInfo {
 extern const UpInfo UPS[UP_COUNT];
 extern const int UP_COST[3];
 
+// Ghi an toan: doi ten tep tam (da ghi xong, written) thanh tep that. Hong giua chung thi tep cu con nguyen.
+bool replaceFile(const std::string& tmp, const std::string& file, bool written);
+
 struct Progress {
     int shards = 0;
     int up[UP_COUNT] = {};
