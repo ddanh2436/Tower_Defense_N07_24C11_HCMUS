@@ -22,6 +22,8 @@ endlayout
 background assets/new/bg_mist.png
 ambient 6f78b4
 fog 9fb4d8 46
+soil 4c6650
+weather leaves
 waypoint 12.5 -1.5
 waypoint 12.5 7.5
 waypoint 4.5 7.5

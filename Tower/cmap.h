@@ -230,6 +230,8 @@ public:
     std::vector<Lamp0> lights;
     bool night = false;
     sf::Color ambient = sf::Color::White, fog = sf::Color::Transparent;
+    sf::Color soil = sf::Color::Transparent; // mau quang dat duoi chan tru; trong suot = giu dat cam cua sprite
+    std::string weather;                     // "rain", "leaves", "snow"; chu khac hoac thieu = troi quang
     int branch = -1, forceBranch = -1; // nhanh re cua MAP_4, luu vao tep save
     TileType getTileType(int row, int col) const;
     bool isBuildable(int row, int col) const;

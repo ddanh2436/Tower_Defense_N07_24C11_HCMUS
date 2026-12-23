@@ -34,6 +34,14 @@ cmap::cmap(const std::string& dataFilePath, const std::string& mapId) : _texture
 
     loadTileTextures();
     loadMapFromTxtFile(dataFilePath, mapId);
+    // Thieu anh nen (TextureManager da ghi loi ra stderr): ve bang o vuong nhu cu, ban ngay, khong den, khong suong.
+    if (!_bgPath.empty() && !TextureManager::getTexture(_bgPath).getSize().x) {
+        _bgPath.clear();
+        lights.clear();
+        night = false;
+        ambient = sf::Color::White;
+        fog = soil = sf::Color::Transparent;
+    }
     initializeGridFromMapData();
     assignTileTextures();
     buildDecorationMask();
@@ -157,6 +165,12 @@ void cmap::loadMapFromTxtFile(const std::string& filePath, const std::string& ma
                     int a = 0;
                     ss >> h >> a;
                     fog = hex(h, a);
+                }
+                else if (k == "soil" && ss >> h) {
+                    soil = hex(h);
+                }
+                else if (k == "weather") {
+                    ss >> weather;
                 }
                 else if (k == "waypoint") {
                     sf::Vector2f p;

@@ -40,7 +40,8 @@ void cgame::loadMap(const std::string& mapId, const std::string& file) {
     resetGame();
     _map = new cmap(file, mapId);
     _groundReady = false;
-    fx.weather = mapId == "MAP_5" ? Fx::LEAVES : mapId == "MAP_6" ? Fx::SNOW : Fx::CLEAR;
+    const std::string& w = _map->weather;
+    fx.weather = w == "rain" ? Fx::RAIN : w == "leaves" ? Fx::LEAVES : w == "snow" ? Fx::SNOW : Fx::CLEAR;
 }
 
 void cgame::resetGame() {
@@ -132,10 +133,10 @@ static void repaintHalo(sf::Image& im, C to) {
 }
 
 sf::Texture& cgame::getTexture(const std::string& p) {
-    const bool ui = p.back() == '!', tower = ui || _towerPaths.count(p), mist = _currentMapId == "MAP_5",
-               snow = _currentMapId == "MAP_6";
+    const bool ui = p.back() == '!', tower = ui || _towerPaths.count(p);
+    const C soil = _map ? _map->soil : C::Transparent;
     const std::string file = ui ? p.substr(0, p.size() - 1) : p,
-                      key = tower && !ui && (mist || snow) ? p + "@" + _currentMapId : p;
+                      key = tower && !ui && soil.a ? p + "@" + _currentMapId : p;
     auto it = _textureManager.find(key);
     if (it != _textureManager.end()) {
         return it->second;
@@ -149,7 +150,7 @@ sf::Texture& cgame::getTexture(const std::string& p) {
         repaintHalo(im, C(0, 0, 0, 0));
     }
     else if (key != p) {
-        repaintHalo(im, mist ? C(0x4c, 0x66, 0x50) : C(0x93, 0xa6, 0xca));
+        repaintHalo(im, soil);
     }
     t.loadFromImage(im);
     return t;
