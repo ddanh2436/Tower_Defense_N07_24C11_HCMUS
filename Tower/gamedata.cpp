@@ -268,6 +268,10 @@ void cgame::setupNewTypes() {
     auto& E = _availableEnemyTypes;
     E[2].flying = true;
     E[4].kind = EnemyType::SPLITTER;
+    for (auto& [dir, p] : E[4].texturePaths[WALKING]) {
+        p = std::string("assets/new/") + "UDS"[dir] + "_slimeking_Walk.png";
+        E[4].texturePaths[DYING][dir] = std::string("assets/new/") + "UDS"[dir] + "_slimeking_Death.png";
+    }
     E[5].armour = 12;
     E[5].armourBack = 3;
     E[7].armourBack = 4;
@@ -326,7 +330,7 @@ void cgame::setupNewTypes() {
 
     static const Nt N[] = { { "trụ nào cũng được", 0xa6b04f },       { "Cột Băng, Cung", 0x6c81a1 },
                             { "Cung, Cột Sét", 0xde9f47 },           { "Pháo, Cột Sét", 0xc5cf4d },
-                            { "Pháo, Cột Sét", 0xc5cf4d },           { "Nỏ Xuyên, gõ chuông", 0xb55945 },
+                            { "Pháo, Cột Sét", 0x9a62b8 },           { "Nỏ Xuyên, gõ chuông", 0xb55945 },
                             { "Pháo, Nỏ Xuyên", 0xbcad9f },          { "Nỏ Xuyên, Mưa Lửa", 0xdf3532 },
                             { "bắn vào lưng, gõ chuông", 0xbbc3d0 }, { "bắn mặt trước, Cột Sét", 0x87857c },
                             { "Cung, Cột Băng, Cột Sét", 0xb55945 }, { "Cung nhắm Gần, Mưa Lửa", 0x405273 },

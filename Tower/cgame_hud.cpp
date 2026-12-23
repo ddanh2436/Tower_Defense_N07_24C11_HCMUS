@@ -81,11 +81,12 @@ void cgame::hudDeny(sf::RenderTarget& t) {
 
 void cgame::renderHud(sf::RenderWindow& w) {
     _hud.clear();
-    // Vien do khi quai lot cong: ve duoi HUD de so mang van doc duoc.
+    _toastBox = {};
+    // Vien do khi quai lot cong: ve duoi HUD de so mang van doc duoc. Che do diu chi con mot vien manh.
     if (_leakT > 0) {
-        for (int i = 0; i < 6; ++i) {
-            const C c(226, 44, 44, sf::Uint8(46 * std::min(1.f, _leakT / .5f)));
-            const float d = 14.f * (i + 1);
+        for (int i = 0; i < (fx.calm ? 1 : 4); ++i) {
+            const C c(226, 44, 44, sf::Uint8((fx.calm ? 80 : 40) * std::min(1.f, _leakT / .5f)));
+            const float d = 8.f * (i + 1);
             rect(w, { 0, 0, 1920, d }, c);
             rect(w, { 0, 1080 - d, 1920, d }, c);
             rect(w, { 0, d, d, 1080 - 2 * d }, c);
@@ -93,7 +94,6 @@ void cgame::renderHud(sf::RenderWindow& w) {
         }
     }
     hudTower(w);
-    hudBoss(w);
     hudSpells(w);
     hudTowerBar(w);
     hudCallWave(w);
@@ -101,7 +101,6 @@ void cgame::renderHud(sf::RenderWindow& w) {
     hudStats(w);
     hudSpeed(w);
     hudWave(w);
-    fx.drawCoins(w);
     if (_bannerT > 0 && _currentWave > 0) {
         hudBanner(w);
     }
@@ -146,15 +145,15 @@ void cgame::hudStats(sf::RenderTarget& t) {
     }
 }
 
-// Goc phai: toc do, tam dung.
+// Tam dung, toc do, xep doc. Chua goc phai tren cho thap chuong cua ban do.
 void cgame::hudSpeed(sf::RenderTarget& t) {
-    if (button(t, _in, { 1744, 16, 72, 72 }, "", I_FF, NORMAL, true, _speedStep > 0)) {
+    _hud.push_back({ 1648, 16, 72, 150 });
+    if (button(t, _in, { 1648, 94, 72, 72 }, "", I_NONE, NORMAL, true, _speedStep > 0)) {
         cycleSpeed();
     }
-    _hud.push_back({ 1744, 16, 160, 72 });
-    panel(t, { 1744, 88, 72, 48 }, C(24, 28, 58, 235), C(108, 129, 161));
-    text(t, "x" + std::to_string(_speedStep + 1), 1780, 111, 32, _speedStep ? YELLOW : DIM, M);
-    if (button(t, _in, { 1832, 16, 72, 72 }, "", I_PAUSE)) {
+    icon(t, I_FF, 1684, 119, 1.5f);
+    text(t, "x" + std::to_string(_speedStep + 1), 1684, 143, 28, _speedStep ? YELLOW : WHITE, M);
+    if (button(t, _in, { 1648, 16, 72, 72 }, "", I_PAUSE)) {
         setPaused(true);
         SoundManager::playSoundEffect("assets/menu_click.ogg");
     }
@@ -163,7 +162,14 @@ void cgame::hudSpeed(sf::RenderTarget& t) {
 // Hop chu thich mot loai quai duoi bang dot: mau, giap, cach khac che.
 void cgame::hudWaveTip(sf::RenderTarget& t, const EnemyType& e, int wave, float centre) {
     const int back = e.armourBack < 0 ? e.armour / 2 : e.armourBack;
-    const F r(std::max(16.f, std::min(1440.f, centre - 232)), 150, 464, 166 + 30.f * wrap(e.tip, 28, 412).size());
+    F r(std::max(16.f, std::min(1440.f, centre - 232)), leadBoss() ? 178 : 152, 464,
+        166 + 30.f * wrap(e.tip, 28, 412).size());
+    // Bang tru dang mo: dung canh no, ben nao gan o quai hon va con cho.
+    if (_selected && r.intersects(towerPanel())) {
+        const F p = towerPanel();
+        const float left = p.left - 12 - r.width, right = p.left + p.width + 12;
+        r.left = left < 16 || (right + r.width < 1904 && centre > p.left + p.width / 2) ? right : left;
+    }
     panel(t, r);
     float y = r.top + 46;
     text(t, e.name, r.left + 26, y, 44, YELLOW);
@@ -190,10 +196,19 @@ void cgame::hudWave(sf::RenderTarget& t) {
     if (v.empty() || wave < 1) {
         return;
     }
-    const float head = 214, cell = std::min(132.f, (1268 - head - 24) / v.size()), W = head + cell * v.size() + 24,
-                x = std::max(460.f, std::min(1728 - W, 960 - W / 2));
+    const float head = 214, cell = std::min(132.f, (1172 - head - 24) / v.size()), W = head + cell * v.size() + 24,
+                x = std::max(460.f, std::min(1632 - W, 960 - W / 2));
     int hov = -1;
-    hudPanel(t, { x, 16, W, 124 });
+    // Trum dang di: them mot dong mau o day bang. Bang van nam gon trong vung khong xay tru (canBuildAt).
+    const cenemy* boss = leadBoss();
+    hudPanel(t, { x, 16, W, boss ? 150.f : 124.f });
+    if (boss) {
+        const std::string hp = std::to_string(int(boss->getHealth()));
+        const float l = x + 64 + text(t, boss->getName(), x + 54, 140, 28, CREAM), r = x + W - 26;
+        icon(t, I_SKULL, x + 36, 140, 1);
+        text(t, hp, r, 140, 28, WHITE, R);
+        bar(t, { l, 132, r - ui::width(hp, 28) - 10 - l, 16 }, boss->getHealth() / boss->getMaxHealth(), RED);
+    }
     text(t, _waveInProgress ? "ĐANG ĐÁNH" : "SẮP TỚI", x + 26, 50, 28, _waveInProgress ? CREAM : GREEN);
     text(t, "Đợt " + std::to_string(wave), x + 26, 82, 42, YELLOW);
     if (_event != EV_NONE) {
@@ -247,7 +262,8 @@ void cgame::hudWave(sf::RenderTarget& t) {
     }
 }
 
-void cgame::hudBoss(sf::RenderTarget& t) {
+// Trum di xa nhat con song.
+const cenemy* cgame::leadBoss() const {
     const cenemy* boss = nullptr;
     for (auto& e : _enemies) {
         if (e.isAlive() && (e.getTypeIndex() == 13 || e.getTypeIndex() == 7) &&
@@ -255,14 +271,7 @@ void cgame::hudBoss(sf::RenderTarget& t) {
             boss = &e;
         }
     }
-    if (!boss) {
-        return;
-    }
-    hudPanel(t, { 660, 146, 600, 80 });
-    icon(t, I_SKULL, 700, 182, 2);
-    text(t, boss->getName(), 734, 173, 32, CREAM);
-    text(t, std::to_string(int(boss->getHealth())), 1236, 173, 32, DIM, R);
-    bar(t, { 734, 192, 502, 18 }, boss->getHealth() / boss->getMaxHealth(), RED);
+    return boss;
 }
 
 // Goc trai duoi: thanh Am va ba ky nang.
@@ -528,7 +537,8 @@ void cgame::hudToast(sf::RenderTarget& t) {
     const float H = 214 + ls.size() * 33.f,
                 x = 1456 + std::max(0.f, (_toastT - 6.7f) * 1600) + std::max(0.f, (.3f - _toastT) * 1600), y = 232;
     if (x < 1920) {
-        panel(t, { x, y, 448, H });
+        _toastBox = { x, y, 448, H };
+        panel(t, _toastBox);
         panel(t, { x + 20, y + 20, 116, 116 }, C(70, 92, 70), C(108, 129, 161));
         enemyIcon(t, _toast, x + 78, y + 76, 100);
         text(t, "Quái mới gặp", x + 154, y + 40, 30, DIM);

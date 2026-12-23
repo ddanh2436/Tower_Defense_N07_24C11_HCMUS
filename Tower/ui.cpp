@@ -110,7 +110,8 @@ namespace ui {
         return t.findCharacterPos(t.getString().getSize()).x - t.getPosition().x;
     }
 
-    float text(RT& t, const std::string& s, float x, float yMid, int size, sf::Color c, Align a, bool shadow) {
+    float text(RT& t, const std::string& s, float x, float yMid, int size, sf::Color c, Align a, bool shadow,
+               float outline) {
         const float w = width(s, size), cap = -font().getGlyph('H', size, false).bounds.top;
         sf::Text& q = shared(s, size);
         x -= a == M ? w / 2 : a == R ? w : 0;
@@ -122,7 +123,10 @@ namespace ui {
         }
         q.setFillColor(c);
         q.setPosition(px, py);
+        q.setOutlineColor(sf::Color(12, 15, 42, c.a));
+        q.setOutlineThickness(outline);
         t.draw(q);
+        q.setOutlineThickness(0);
         if (audit.on && c.a > 100) {
             note(s, q.getGlobalBounds(), size);
         }

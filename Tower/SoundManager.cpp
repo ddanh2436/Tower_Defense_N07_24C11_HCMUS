@@ -1,4 +1,6 @@
 ﻿#include "SoundManager.h"
+#include "TextureManager.h"
+#include <filesystem>
 #include <iostream>
 #include <algorithm> 
 #include <iomanip> 
@@ -96,8 +98,8 @@ namespace SoundManager {
             return true;
         }
 
-        if (!backgroundMusic.openFromFile(filePath)) {
-            std::cerr << "Error: Could not load background music from " << filePath << std::endl;
+        if (!std::filesystem::exists(filePath) || !backgroundMusic.openFromFile(filePath)) {
+            reportMissing(filePath);
             currentTrackPath = "";
             return false;
         }
@@ -132,8 +134,8 @@ namespace SoundManager {
 
     bool loadSoundEffect(const std::string& id, const std::string& filePath) {
         sf::SoundBuffer buffer;
-        if (!buffer.loadFromFile(filePath)) {
-            std::cerr << "Error: Could not load sound effect '" << id << "' from " << filePath << std::endl;
+        if (!std::filesystem::exists(filePath) || !buffer.loadFromFile(filePath)) {
+            reportMissing(filePath);
             return false;
         }
         soundEffectBuffers[id] = buffer;
@@ -152,7 +154,7 @@ namespace SoundManager {
         }
         auto it = soundEffectBuffers.find(id);
         if (it == soundEffectBuffers.end()) {
-            std::cerr << "Error: Sound effect '" << id << "' not found or not loaded." << std::endl;
+            reportMissing(id); // id chinh la duong dan
             return;
         }
 

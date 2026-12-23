@@ -724,6 +724,43 @@ def golem(f, d):
     return c.outline()
 
 
+# ---------------------------------------------------------------- 7. NHOT CHUA: nhot tim to gap ruoi, doi vuong mien
+SLIME = ['4a2c5e', '754593', '9a62b8', 'd09be0']
+
+
+def slimeking(f, d):
+    c = C(48)
+    # Nhun nhay: (ban kinh ngang, ban kinh doc, do cao khoi dat)
+    rx, ry, up = [(11, 8, 0), (13, 7, 0), (10, 9, 2), (9, 10, 5), (10, 10, 4), (11, 9, 0)][f]
+    x, y = 24, 37 - ry - up
+    if d == 'S':  # nguoi ve truoc (trai) luc bat len
+        x -= [0, 1, 2, 1, 0, 0][f]
+    c.ell(x, y, rx - 0.2, ry - 0.2, SLIME, ang=-12 if d == 'S' and f in (2, 3) else 0, sep=K)
+    if d != 'U':
+        s = -3 if d == 'S' else 0
+        for i in (-1, 1):
+            c.px([(x + s + i * 4, y - 1), (x + s + i * 4, y), (x + s + i * 4, y + 1)], K)
+        c.px([(x + s - 1, y + 3), (x + s, y + 3), (x + s + 1, y + 3)], '4a2c5e')
+    top = y - ry - 4
+    c.flat(
+        [
+            (x - 6, top - 3),
+            (x - 3, top),
+            (x, top - 5),
+            (x + 3, top),
+            (x + 6, top - 3),
+            (x + 5, top + 5),
+            (x - 5, top + 5),
+        ],
+        'de9f47',
+        sep=K,
+    )
+    c.line(x - 4, top + 4, x + 4, top + 4, 'fee1b8', only=True)
+    c.px([(x - 6, top - 3), (x, top - 5), (x + 6, top - 3)], 'fee1b8')
+    c.px([(x, top + 2)], 'df3532')
+    return c.outline()
+
+
 # ---------------------------------------------------------------- CHET: giat nguoi -> nga -> vo thanh manh
 # Manh vo cua tung con: (mau, ban kinh).
 CH = {
@@ -731,6 +768,7 @@ CH = {
     'snail': [('stone', 3.2), ('stone', 2.4), ('dstone', 2.6), ('stone', 1.8), ('orange', 2)],
     'bat': [('cream', 2), ('bat', 1.8), ('bat', 1.4), ('robe', 1.4)],
     'crow': [('robe', 2.2), ('robe', 1.6), ('green', 2), ('gold', 1.4), ('robe', 1.6)],
+    'slimeking': [(SLIME, 3), ('gold', 1.8), (SLIME, 2.4), ('gold', 1.4), (SLIME, 1.8)],
     'mush': [('red', 2.8), ('cream', 1.8), ('red', 2), ('cream', 1.4), ('cream', 1.6)],
     'golem': [('dwood', 6), ('wood', 5), ('moss', 4), ('dwood', 4.4), ('red', 4), ('wood', 3.6), ('dwood', 3)],
 }
@@ -754,6 +792,14 @@ def death(name, base, d):
                 sy=[1, 0.96, 0.84, 0.62, 0.42, 0.3][f],
                 sx=[1, 1.02, 1.08, 1.16, 1.2, 1.2][f],
                 pivot=(48, 84),
+            )
+        elif name == 'slimeking':  # bep xuong tai cho
+            body = tilt(
+                base,
+                0,
+                sy=[1.1, 0.9, 0.7, 0.5, 0.35, 0.3][f],
+                sx=[0.95, 1.05, 1.15, 1.25, 1.3, 1.3][f],
+                pivot=(24, 37),
             )
         else:
             body = tilt(
@@ -789,14 +835,14 @@ def death(name, base, d):
                 )
         c.outline()
         im = Image.new('RGBA', (w, w))
-        sh = 0 if name in ('bat', 'golem') else int(-ang * [0, 1, 5, 8, 9, 9][f])
+        sh = 0 if name in ('bat', 'golem', 'slimeking') else int(-ang * [0, 1, 5, 8, 9, 9][f])
         im.paste(body, (sh, 0), body)
         im.alpha_composite(c.img())
         out.append(im)
     return out
 
 
-ALL = dict(shield=shield, snail=snail, bat=bat, crow=crow, mush=mush, golem=golem)
+ALL = dict(shield=shield, snail=snail, bat=bat, crow=crow, mush=mush, golem=golem, slimeking=slimeking)
 
 
 def main():
@@ -813,7 +859,7 @@ def sheet(path, z=3):
         (n, d, k) for n in ALL if n != 'golem' for d, k in (('D', 'Walk'), ('U', 'Walk'), ('S', 'Walk'), ('S', 'Death'))
     ]
     W = 48 * z * 13
-    o = Image.new('RGBA', (W, 48 * z * 11 + 96 * z * 2 + 10), (146, 160, 74, 255))
+    o = Image.new('RGBA', (W, 48 * z * 13 + 96 * z * 2 + 10), (146, 160, 74, 255))
 
     def put(p, x, y):
         im = Image.open(p).convert('RGBA')
@@ -823,7 +869,7 @@ def sheet(path, z=3):
     put(f'{A}/S_Walk.png', 48 * z * 6 + 20, 0)
     for i, (n, d, k) in enumerate(rows):
         put(f'{OUT}/{d}_{n}_{k}.png', (i % 2) * (48 * z * 6 + 20), 48 * z * (1 + i // 2))
-    y = 48 * z * 11
+    y = 48 * z * 13
     put(f'{OUT}/D_golem_Walk.png', 0, y)
     put(f'{OUT}/S_golem_Walk.png', 0, y + 96 * z)
     o.crop((0, 0, W, y + 192 * z)).save(path)

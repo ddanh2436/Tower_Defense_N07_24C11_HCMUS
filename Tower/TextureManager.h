@@ -6,11 +6,19 @@
 #include <string>
 #include <map>
 
+// Bao tep thieu hoac hong ra stderr, moi tep mot lan.
+void reportMissing(const std::string& path);
+
+struct Harness;
+
 class TextureManager {
 public:
     static sf::Texture& getTexture(const std::string& texturePath);
+    // false = khong doc duoc: im la anh ca ro hong de cho thieu van nhin thay tren man.
+    static bool loadImage(sf::Image& im, const std::string& path);
 
 private:
+    friend struct Harness;
     static std::map<std::string, sf::Texture> s_Textures;
 };
 

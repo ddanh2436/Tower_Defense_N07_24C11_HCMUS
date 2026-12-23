@@ -11,6 +11,19 @@
 #pragma comment(lib, "user32.lib")
 
 int main() {
+    wchar_t exe[MAX_PATH] = L"";
+    GetModuleFileNameW(NULL, exe, MAX_PATH);
+    const auto root = findRoot(std::filesystem::current_path(), std::filesystem::path(exe).parent_path());
+    if (!root.empty()) {
+        std::filesystem::current_path(root);
+    }
+    if (root.empty() || ui::font().getInfo().family.empty()) {
+        MessageBoxW(NULL,
+                    L"Thiếu thư mục 'assets', hoặc tệp 'assets/VT323-Regular.ttf' bị thiếu hay hỏng.\n\n"
+                    L"Hãy đặt thư mục 'assets' và 'data' cạnh Tower.exe, hoặc chạy game từ thư mục 'Tower'.",
+                    L"Hồi Chuông", MB_OK | MB_ICONERROR);
+        return 1;
+    }
     SoundManager::initialize();
     for (const char* p :
          { "assets/tower_shoot.ogg", "assets/tower_place.ogg", "assets/tower_upgrade.ogg", "assets/tower_sell.ogg",

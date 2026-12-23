@@ -1,6 +1,7 @@
 ﻿#include "cgame.h"
 #include "GameView.h"
 #include "SoundManager.h"
+#include "TextureManager.h"
 #include "cnewtowers.h"
 #include <algorithm>
 #include <cmath>
@@ -141,11 +142,10 @@ sf::Texture& cgame::getTexture(const std::string& p) {
     }
     sf::Texture& t = _textureManager[key];
     sf::Image im;
-    if (!im.loadFromFile(file)) {
-        std::cerr << "Khong the tai texture: " << file << std::endl;
-        return t;
+    if (!TextureManager::loadImage(im, file)) {
+        t.setRepeated(true); // khung cat vuot ra ngoai anh thay the van co hinh
     }
-    if (ui) {
+    else if (ui) {
         repaintHalo(im, C(0, 0, 0, 0));
     }
     else if (key != p) {
@@ -194,6 +194,9 @@ std::string cgame::hint() const {
     if (type >= 0) {
         const EnemyType& e = _availableEnemyTypes[type];
         return std::to_string(_leaks.at(type)) + " " + e.name + " lọt cổng. Thử: " + e.counter;
+    }
+    if (!_levelWon) {
+        return "Hết mạng rồi. Đặt nhiều loại trụ gần nhau để có Hòa âm, giữ chuông cho lúc quái sát cổng.";
     }
     return _bellsUsed ? "Không con nào lọt. Thử chế độ Vô tận xem đi được bao xa."
                       : "Không con nào lọt, mà chưa cần gõ chuông lần nào. Thử chế độ Vô tận.";
@@ -428,19 +431,62 @@ void cgame::gainAm(float v) {
 }
 
 // ===================================================================== sat thuong
-void cgame::say(V p, const std::string& s, C c, int size, int icon) {
-    // Xep chong len nhau thay vi de len.
-    for (int k = 0; k < 3; ++k) {
-        for (auto& f : _floats) {
-            if (std::abs(f.p.x - p.x) < 110 && std::abs(f.p.y - p.y) < 26) {
-                p.y = f.p.y - std::max(28, std::max(size, f.size) * 3 / 4);
-                break;
+void cgame::say(V p, const std::string& s, C c, int size, int icon, int gold) {
+    FloatingText f{ s, p, c, .95f, size, icon, s, 1, gold };
+    // Cung luc, sat nhau, cung noi dung thi gop lai: "miễn ×4", "172 ×5"; tien thuong thi cong don.
+    const auto old = std::find_if(_floats.begin(), _floats.end(), [&](const FloatingText& q) {
+        return q.t > .6f && len(q.p - p) < 150 && (gold ? q.gold > 0 : !q.gold && q.base == s);
+    });
+    if (old != _floats.end()) {
+        f.n += old->n;
+        f.gold += old->gold;
+        f.p = old->p;
+        f.t = old->t;
+        f.s = gold ? "+" + std::to_string(f.gold) : s + " ×" + std::to_string(f.n);
+    }
+    else if (_floats.size() >= 40) {
+        return;
+    }
+    f.w = ui::width(f.s, size) + (icon >= 0 ? 36 : 8);
+    // Moi chu bay len cung mot toc do, nen luc sinh ra khong de nhau thi mai khong de nhau.
+    static const std::vector<V> TRY = [] {
+        std::vector<V> v;
+        for (int y = -8; y <= 8; ++y) {
+            for (int x = -4; x <= 4; ++x) {
+                v.push_back({ x * 44.f, y * 17.f });
             }
         }
+        std::stable_sort(v.begin(), v.end(), [](V a, V b) { return len(a) < len(b); });
+        return v;
+    }();
+    const V at = f.p;
+    const float rise = 42 * f.t;
+    for (const V& d : TRY) {
+        f.p.x = std::max(f.w / 2 + 12, std::min(1908 - f.w / 2, at.x + d.x));
+        f.p.y = std::max(size * .65f + 8 + rise, std::min(1060.f - size / 2, at.y + d.y));
+        const sf::FloatRect b = f.box(), path(b.left, b.top - rise, b.width, b.height + rise);
+        auto hit = [&](const sf::FloatRect& h) { return h.intersects(path); };
+        bool ok = !hit(_toastBox) && std::none_of(_hud.begin(), _hud.end(), hit);
+        for (auto q = _floats.begin(); ok && q != _floats.end(); ++q) {
+            ok = q == old || !q->box().intersects(b);
+        }
+        if (ok) {
+            if (old != _floats.end()) {
+                _floats.erase(old);
+            }
+            _floats.push_back(f);
+            return;
+        }
     }
-    if (_floats.size() < 40) {
-        _floats.push_back({ s, p, c, .95f, size, icon });
+}
+
+void cgame::flashScreen(C c) {
+    if (_time - _flashAt < .4f) {
+        return;
     }
+    _flashAt = _time;
+    fx.flashColor = C(c.r, c.g, c.b, fx.calm ? c.a / 3 : c.a);
+    fx.flash = 1;
 }
 
 void cgame::lackGold(int cost) {
@@ -454,7 +500,7 @@ bool cgame::damageEnemy(cenemy& e, int dmg, const V* from, bool ignoreArmour, fl
     }
     const auto z = from ? e.zoneFrom(*from) : cenemy::SIDE_ZONE;
     const int ar = int(e.armourAt(z) * armourK);
-    const V b = e.bodyCentre();
+    const V b = e.bodyCentre(), head(b.x, e.barY() - 22);
     V d = from ? b - *from : V(0, -1);
     d /= std::max(1.f, len(d));
     if (z == cenemy::BACK) {
@@ -465,7 +511,7 @@ bool cgame::damageEnemy(cenemy& e, int dmg, const V* from, bool ignoreArmour, fl
         const bool shelled = e.armourAt(cenemy::FRONT) != e.armourAt(cenemy::BACK);
         if (ar * 3 >= dmg) {
             fx.blocked(b, d);
-            say(b + V(0, -34), eff * 4 <= dmg ? "chặn " + std::to_string(eff) : "giáp " + std::to_string(eff), ui::DIM,
+            say(head, eff * 4 <= dmg ? "chặn " + std::to_string(eff) : "giáp " + std::to_string(eff), ui::DIM,
                 30, I_SHIELD);
             if (std::abs(_time - _clang) > .15f) {
                 _clang = _time;
@@ -474,14 +520,14 @@ bool cgame::damageEnemy(cenemy& e, int dmg, const V* from, bool ignoreArmour, fl
         }
         else if (z == cenemy::BACK && shelled) {
             fx.backHit(b, d);
-            say(b + V(0, -34), "lưng " + std::to_string(eff), ui::YELLOW, 38);
+            say(head, "lưng " + std::to_string(eff), ui::YELLOW, 38);
         }
         else if (eff >= std::max(40.f, e.getMaxHealth() * .12f)) {
-            say(b + V(0, -34), std::to_string(eff), C(255, 236, 170), eff >= 90 ? 40 : 32);
+            say(head, std::to_string(eff), C(255, 236, 170), eff >= 90 ? 40 : 32);
         }
     }
     else if (eff >= std::max(40.f, e.getMaxHealth() * .12f)) {
-        say(b + V(0, -34), std::to_string(eff), C(255, 200, 130), eff >= 90 ? 40 : 32);
+        say(head, std::to_string(eff), C(255, 200, 130), eff >= 90 ? 40 : 32);
     }
     e.flash();
     const bool dead = e.takeDamage(eff, true);
@@ -497,7 +543,7 @@ void cgame::onEnemyKilled(cenemy& e) {
     _enemiesDefeated++;
     gainAm(5);
     const V b = e.bodyCentre();
-    say(b + V(0, -30), "+" + std::to_string(r), ui::YELLOW, 32);
+    say({ b.x, e.barY() - 22 }, "+" + std::to_string(r), ui::YELLOW, 32, -1, r);
     fx.coin(b);
     if (r >= 80) {
         for (int i = -1; i < 2; i += 2) {
@@ -681,7 +727,7 @@ void cgame::castAt(Cast c, V p) {
         SoundManager::playSoundEffect("assets/new/sfx_bell.wav");
         for (auto& e : _enemies) {
             if (e.isAlive() && len(e.getPosition() - p) <= r && !e.ring(3)) {
-                say(e.bodyCentre() + V(0, -36), "miễn", ui::DIM, 32, I_MUTE);
+                say({ e.getPosition().x, e.barY() - 22 }, "miễn", ui::DIM, 32, I_MUTE);
             }
         }
         ++_bellsUsed;
@@ -747,7 +793,11 @@ void cgame::updateEnemies(float dt) {
             const V g(std::max(60.f, std::min(1860.f, e.getPosition().x)), e.getPosition().y);
             _lives = std::max(0, _lives - e.getLivesCost());
             _leaks[e.getTypeIndex()]++;
-            _leakT = .8f;
+            // Vien giu nguyen do dam lau hon khoang cach giua hai con lot lien tiep, nen khong nhap nhay.
+            _leakT = fx.calm ? 1.5f : .9f;
+            if (!fx.calm) {
+                flashScreen(C(220, 40, 40, 30));
+            }
             _heartShake = .6f;
             fx.leak(g);
             say(g + V(g.x > 960 ? -90 : 90, 60), "-" + std::to_string(e.getLivesCost()) + " mạng", ui::RED, 48,
@@ -839,8 +889,7 @@ void cgame::stormStrike() {
     const V p = e.bodyCentre();
     fx.zap(p + V(60, -700), p, true);
     fx.zapHit(p);
-    fx.flashColor = C(200, 220, 255, 70);
-    fx.flash = 1;
+    flashScreen(C(200, 220, 255, 70));
     damageEnemy(e, int(80 * hpScale(_currentWave)), nullptr, true);
 }
 
@@ -923,8 +972,11 @@ void cgame::step(float dt) {
 
 // ===================================================================== thao tac
 bool cgame::canBuildAt(sf::Vector2i c) const {
-    static const sf::FloatRect HUD[] = { { 16, 16, 428, 136 },  { 444, 16, 1284, 150 }, { 1744, 16, 160, 120 },
-                                         { 16, 890, 356, 174 }, { 662, 908, 596, 156 }, { 1572, 960, 332, 104 } };
+    static const sf::FloatRect HUD[] = { { 16, 16, 428, 136 },
+                                         { 444, 16, 1284, 150 },
+                                         { 16, 890, 356, 174 },
+                                         { 662, 908, 596, 156 },
+                                         { 1572, 960, 332, 104 } };
     for (auto& h : HUD) {
         if (h.contains(c.x * 60 + 30.f, c.y * 60 + 30.f)) {
             return false; // o nam duoi HUD thi khong nhin thay tru, khong bam duoc
@@ -1577,15 +1629,17 @@ void cgame::render(sf::RenderWindow& window) {
     }
     ui::begin(window);
     if (!isGameOver()) {
+        fx.drawCoins(window); // duoi chu bay va moi bang: dong xu khong che con so nao
         for (auto& f : _floats) {
             const float a = std::min(1.f, f.t / .4f);
             C c = f.c;
             c.a = sf::Uint8(255 * a);
-            const float w = ui::width(f.s, f.size), iw = f.icon >= 0 ? 28.f : 0.f;
-            if (f.icon >= 0) {
+            const float iw = f.icon >= 0 ? 28.f : 0.f, w = f.w - 8 - iw;
+            if (f.icon >= 0) { // nhan co icon hay mau xam: lot nen de doc duoc tren thanh mau va chuong nho
+                ui::rect(window, f.box(), C(12, 15, 42, sf::Uint8(190 * a)));
                 ui::icon(window, f.icon, f.p.x - w / 2, f.p.y, 1, C(255, 255, 255, c.a));
             }
-            ui::text(window, f.s, f.p.x - w / 2 + iw / 2, f.p.y, f.size, c);
+            ui::text(window, f.s, f.p.x - w / 2 + iw / 2, f.p.y, f.size, c, ui::L, false, 2);
         }
     }
     if (!isGameOver()) {

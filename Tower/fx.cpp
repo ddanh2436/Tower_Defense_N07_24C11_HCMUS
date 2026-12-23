@@ -493,8 +493,6 @@ void Fx::levelUp(V p) {
 }
 
 void Fx::leak(V g) {
-    flashColor = C(220, 40, 40, 90);
-    flash = 1;
     shake(7);
     ring(g, 10, 120, .6f, C(240, 92, 84), 10);
     for (int i = 0; i < 26; ++i) {

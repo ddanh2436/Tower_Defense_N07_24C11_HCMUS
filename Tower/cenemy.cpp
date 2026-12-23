@@ -233,6 +233,11 @@ void cenemy::render(sf::RenderTarget& window) {
     }
 }
 
+float cenemy::barY() const {
+    const float half = _currentFrameRect.height * std::abs(_sprite.getScale().y) / 2.f;
+    return _currentPosition.y - (_big ? half * .8f : 40.f) - (_flying ? 24.f : 0.f) - HEALTH_BAR_Y_OFFSET;
+}
+
 void cenemy::renderHealthBar(sf::RenderTarget& window) {
     if (isReadyForRemoval() || !isAlive()) return;
 
@@ -241,17 +246,7 @@ void cenemy::renderHealthBar(sf::RenderTarget& window) {
     // clutter that made bars overlap neighbouring enemies.
     if (_maxHealth <= 0 || _health >= static_cast<float>(_maxHealth)) return;
 
-    auto it_state = _animations.find(_currentState);
-    if (it_state == _animations.end()) return;
-    auto it_dir = it_state->second.find(_currentDirection);
-    if (it_dir == it_state->second.end()) return;
-    const Animation& currentAnim = it_dir->second;
-
-    const sf::Vector2f basePosition = _currentPosition.toVector2f();
-    const float spriteHalfHeight = (currentAnim.frameSize.y * std::abs(_sprite.getScale().y)) / 2.f;
-    const float healthBarX = basePosition.x;
-    const float healthBarY =
-        basePosition.y - (_big ? spriteHalfHeight * .8f : 40.f) - (_flying ? 24.f : 0.f) - HEALTH_BAR_Y_OFFSET;
+    const float healthBarX = _currentPosition.x, healthBarY = barY();
 
     _healthBarBackground.setPosition(healthBarX, healthBarY);
     _healthBarFill.setPosition(healthBarX - _healthBarBackground.getSize().x / 2.f, healthBarY);

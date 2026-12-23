@@ -23,6 +23,7 @@
 #include <Windows.h>
 #include "GameView.h"
 #include "SoundManager.h"
+#include "TextureManager.h"
 #include "cnewtowers.h"
 #include "screens.h"
 #include "app.h"
@@ -204,8 +205,12 @@ struct Harness {
     static void testFeedback(sf::RenderWindow& w);
     static void testProgress();
     static void testMissingFiles(sf::RenderWindow& w);
+    static void testFlash();
+    static void testNoAssets(sf::RenderWindow& w);
     static void testAssets();
     static void audit();
+    static void crowd(cgame& g, float at);
+    static std::string floatsBad(cgame& g);
     static void app();
     static void perf();
     static void thumbs();
@@ -473,6 +478,13 @@ void Harness::shots(unsigned W, unsigned H, const std::string& sx) {
     g.update(sf::seconds(.05f));
     g.update(sf::seconds(.05f));
     frame(w, g, D + "play_lot_cong" + sx + ".png");
+    g.fx.calm = true;
+    g.fx.clear();
+    step(g, 1);
+    g.addEnemy(5, 1, 99999);
+    g.update(sf::seconds(.05f));
+    g.update(sf::seconds(.05f));
+    frame(w, g, D + "play_lot_cong_diu" + sx + ".png");
 }
 
 // Giap truoc/lung, chuong, tung loai quai, gia tru.
@@ -858,6 +870,58 @@ void Harness::testFeedback(sf::RenderWindow& w) {
         check(a._deny == "Thiếu 100 vàng" && a._placing.empty(), "bao thieu bao nhieu vang");
         a._leaks[10] = 2;
         check(a.hint() == "2 Dơi Nến lọt cổng. Thử: Cung, Cột Băng, Cột Sét", "goi y cuoi tran theo con da lot");
+        a._leaks.clear();
+        a._isGameOver = true;
+        const std::string lost = a.hint();
+        a._isGameOver = false;
+        a._levelWon = true;
+        check(!lost.empty() && lost.find("Không con nào lọt") == std::string::npos &&
+                  lost.find("Vô tận") == std::string::npos && a.hint().find("Không con nào lọt") == 0,
+              "goi y khi thua ma khong co thong ke lot: khong lay cau cua nguoi thang");
+    }
+    // Mua Lua trung sau con mot luc: mot so sat thuong "×6", mot so vang cong don.
+    {
+        cgame a;
+        a.loadMap("MAP_6", "data/map6.txt");
+        a._waveInProgress = true;
+        a._currentWave = 1;
+        int gold = 0;
+        for (int i = 0; i < 6; ++i) {
+            a.addEnemy(1, 1, 900 + i * 12.f);
+            gold += a._enemies.back().getMoneyValue();
+        }
+        a.applySplashDamage(a._enemies[3].getPosition(), 300, 9999, -1, true, true);
+        std::string all;
+        for (auto& f : a._floats) {
+            all += "[" + f.s + "]";
+        }
+        check(a._floats.size() == 2 && all.find("9999 ×6]") != std::string::npos &&
+                  all.find("[+" + std::to_string(gold) + "]") != std::string::npos,
+              ("Mua Lua trung 6 con: gop so " + all).c_str());
+    }
+    // Dong xu dang bay ngang so vang: cac diem anh cua so vang khong doi.
+    {
+        cgame a;
+        a.loadMap("MAP_1", "data/map1.txt");
+        a._instructionsDismissed = true;
+        auto purse = [&] {
+            w.clear();
+            a.render(w);
+            sf::Texture t;
+            t.create(w.getSize().x, w.getSize().y);
+            t.update(w);
+            const sf::Image im = t.copyToImage();
+            std::vector<sf::Uint32> px;
+            for (int y = 30; y < 82; ++y) {
+                for (int x = 290; x < 400; ++x) {
+                    px.push_back(im.getPixel(x, y).toInteger());
+                }
+            }
+            return px;
+        };
+        const auto before = purse();
+        a.fx.coin({ 320, 56 });
+        check(purse() == before, "dong xu bay ve khong che so vang");
     }
     {
         cgame a;
@@ -939,6 +1003,137 @@ void Harness::testMissingFiles(sf::RenderWindow& w) {
     std::remove(prog.c_str());
 }
 
+// Chop man va vien do: khong qua 3 lan sang len trong mot giay that, o moi toc do; che do diu thi lot cong khong chop.
+void Harness::testFlash() {
+    int worst = 0;
+    float calmLeak = 0, calmStorm = 0;
+    for (int calm = 0; calm < 2; ++calm) {
+        for (int speed : { 0, 2 }) {
+            for (int every : { 3, 6, 13, 19, 26, 40 }) { // so khung giua hai lan
+                for (int storm = 0; storm < 2; ++storm) {
+                    cgame g;
+                    g.loadMap("MAP_1", "data/map1.txt");
+                    g.fx.calm = calm;
+                    g._speedStep = speed;
+                    g._waveInProgress = true;
+                    g._lives = g._maxLives = 9999;
+                    std::vector<int> up[2]; // khung ma chop / vien sang len
+                    float was[2] = {};
+                    for (int f = 0; f < 240; ++f) {
+                        if (f % every == 0) {
+                            g.addEnemy(7, 1, storm ? 600.f : 99999.f);
+                            if (storm) {
+                                g.stormStrike();
+                                g._enemies.clear();
+                            }
+                        }
+                        g.update(sf::seconds(1 / 60.f));
+                        const float now[] = { g.fx.flash * g.fx.flashColor.a / 255, std::min(1.f, g._leakT / .5f) };
+                        for (int k = 0; k < 2; ++k) {
+                            if (now[k] > was[k] + .02f) {
+                                up[k].push_back(f);
+                            }
+                            was[k] = now[k];
+                        }
+                        if (calm) {
+                            (storm ? calmStorm : calmLeak) = std::max(storm ? calmStorm : calmLeak, now[0]);
+                        }
+                    }
+                    for (auto& u : up) {
+                        for (size_t i = 0; i < u.size(); ++i) {
+                            const int n = int(std::count_if(u.begin() + i, u.end(), [&](int f) { return f < u[i] + 60; }));
+                            worst = std::max(worst, n);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    printf("      nhieu nhat %d lan sang len trong mot giay\n", worst);
+    check(worst > 0 && worst <= 3, "lot cong va set lien tiep: khong nhay qua 3 lan moi giay");
+    check(calmLeak == 0 && calmStorm > 0 && calmStorm < .1f, "che do diu: lot cong khong chop, set chi chop nhe");
+}
+
+// Mat het anh va am thanh (chi con phong chu va du lieu): game van chay, ve anh thay the, moi tep bao mot dong.
+void Harness::testNoAssets(sf::RenderWindow& w) {
+    namespace fs = std::filesystem;
+    const fs::path home = fs::current_path(), root = home / "data/_test_root";
+    fs::remove_all(root);
+    fs::create_directories(root / "repo/build");
+    fs::create_directories(root / "repo/Tower/assets");
+    fs::create_directories(root / "repo/Tower/data");
+    fs::create_directories(root / "xa");
+    fs::copy_file("assets/VT323-Regular.ttf", root / "repo/Tower/assets/VT323-Regular.ttf");
+    for (auto& m : MAPS) {
+        fs::copy_file(m.dataFile, root / "repo/Tower" / m.dataFile);
+    }
+    auto same = [](const fs::path& a, const fs::path& b) { return !a.empty() && fs::equivalent(a, b); };
+    const fs::path T = root / "repo/Tower", B = root / "repo/build";
+    check(same(findRoot(T, root), T) && same(findRoot(root / "xa", T), T) && same(findRoot(root / "xa", B), T) &&
+              same(findRoot(B, B), T) && findRoot(root / "xa", root / "xa").empty(),
+          "tim assets: thu muc lam viec, canh exe, Tower cua repo; khong thay thi tra ve rong");
+
+    TextureManager::s_Textures.clear();
+    std::stringstream log;
+    std::streambuf *cerr0 = std::cerr.rdbuf(log.rdbuf()), *sf0 = sf::err().rdbuf(nullptr);
+    fs::current_path(T);
+    SoundManager::isGlobalSoundEnabled = true;
+    for (int i = 0; i < 2; ++i) {
+        check(!SoundManager::loadSoundEffect("assets/menu_click.ogg", "assets/menu_click.ogg") &&
+                  !SoundManager::playBackgroundMusic("assets/menu_music.ogg"),
+              "thieu tep am thanh: bao that bai, khong hong game");
+        SoundManager::playSoundEffect("assets/menu_click.ogg");
+    }
+    bool drawn = true;
+    for (int m : { 0, 4, 5 }) {
+        cgame g;
+        g._rng.seed(3);
+        g.loadMap(MAPS[m].id, MAPS[m].dataFile);
+        g._money = 9000;
+        g.ensurePendingWave();
+        bot(g, 5);
+        g._currentWave = 9;
+        for (int i = 0; i < 14; ++i) {
+            g.addEnemy(i, 1, 300 + i * 60.f);
+        }
+        g._waveInProgress = true;
+        for (int i = 0; i < 6; ++i) {
+            step(g, .5f);
+            w.clear();
+            g.render(w);
+        }
+        for (auto& e : g.enemyTypes()) {
+            drawn &= g.getTexture(e.texturePaths.at(WALKING).at(SIDE)).getSize().x > 0;
+        }
+        ui::In in;
+        scr::MapSel s;
+        int cur = 0;
+        scr::menu(w, in, "");
+        scr::maps(w, in, MAPS, g, s);
+        scr::shop(w, in);
+        scr::book(w, in, g, cur);
+    }
+    drawn &= ui::tex("assets/new/icons.png").getSize().x > 0 && ui::tex("assets/new/bg_mist.png").getSize().x == 960;
+    SoundManager::isGlobalSoundEnabled = false;
+    fs::current_path(home);
+    std::cerr.rdbuf(cerr0);
+    sf::err().rdbuf(sf0);
+    TextureManager::s_Textures.clear();
+    fs::remove_all(root);
+    std::map<std::string, int> said;
+    for (std::string l; std::getline(log, l);) {
+        ++said[l];
+    }
+    const std::string pre = "Thieu hoac hong tep: ";
+    bool once = true;
+    for (const char* p : { "assets/menu_click.ogg", "assets/menu_music.ogg", "assets/new/icons.png",
+                           "assets/new/bg_mist.png", "assets/D_Walk.png", "assets/new/shot_arrow.png" }) {
+        once &= said[pre + p] == 1;
+    }
+    check(drawn, "thieu anh: moi hinh co anh ca ro thay the");
+    check(once, "thieu tep: moi tep bao dung mot dong ra stderr");
+}
+
 // Moi duong dan asset ma game dung phai co tren dia, dung ca hoa/thuong (Windows bo qua, Linux va git thi khong).
 void Harness::testAssets() {
     namespace fs = std::filesystem;
@@ -1005,6 +1200,8 @@ void Harness::test() {
     testSave(w);
     testFixes(w);
     testFeedback(w);
+    testFlash();
+    testNoAssets(w);
     testProgress();
     testMissingFiles(w);
     testAssets();
@@ -1013,6 +1210,56 @@ void Harness::test() {
 }
 
 // ===================================================================== kiem giao dien
+// Dam 24 quai quanh diem 'at' cua duong: go chuong, goi lua, ban truoc va sau lung cung mot luc.
+void Harness::crowd(cgame& g, float at) {
+    g._floats.clear();
+    g._enemies.clear();
+    for (int i = 0; i < 24; ++i) {
+        static const int T[] = { 12, 8, 3, 12, 0, 9, 4, 5 };
+        g.addEnemy(T[i % 8], 1, at + i * 14.f);
+        if (i % 3 == 0) {
+            g._enemies.back().setHealth(20);
+        }
+    }
+    g._am = 100;
+    g._fireCd = 0;
+    const V p = g._enemies[12].getPosition();
+    g.castAt(cgame::BELL, p);
+    for (size_t i = 0; i < g._enemies.size(); ++i) {
+        const V h = g._enemies[i].heading() * (i % 2 ? 90.f : -90.f), from = g._enemies[i].getPosition() + h;
+        g.damageEnemy(g._enemies[i], 30 + int(i) * 7, &from);
+    }
+    g.castAt(cgame::FIRE, p);
+}
+
+// Chu bay dang ve: hai chu de nhau, hoac chu bi HUD che. Rong = dat. Goi ngay sau g.render() voi audit dang bat.
+std::string Harness::floatsBad(cgame& g) {
+    std::vector<ui::Audit::Lab> L;
+    size_t at = 0;
+    for (auto& f : g._floats) { // chu bay ve lien mach, dung thu tu _floats, truoc HUD
+        for (size_t i = at; i < ui::audit.labs.size(); ++i) {
+            if (ui::audit.labs[i].s == f.s) {
+                L.push_back(ui::audit.labs[i]);
+                at = i + 1;
+                break;
+            }
+        }
+    }
+    for (size_t i = 0; i < L.size(); ++i) {
+        for (size_t j = i + 1; j < L.size(); ++j) {
+            if (L[i].r.intersects(L[j].r)) {
+                return "hai chu bay de nhau: '" + L[i].s + "' va '" + L[j].s + "'";
+            }
+        }
+        for (auto& h : g._hud) {
+            if (L[i].r.intersects(h)) {
+                return "chu bay bi HUD che: '" + L[i].s + "'";
+            }
+        }
+    }
+    return "";
+}
+
 void Harness::audit() {
     sf::RenderWindow w(sf::VideoMode(1920, 1080), "a", sf::Style::None);
     w.setVisible(false);
@@ -1245,6 +1492,128 @@ void Harness::audit() {
         g._toastT = 0;
         play("thanh mau trum", { 900, 600 });
     }
+    g._waveInProgress = false;
+
+    auto bad = [&](const std::string& s) {
+        ++failed;
+        if (said.insert(s).second) {
+            printf("FAIL %s\n", s.c_str());
+        }
+    };
+    // Khung cua bang chua dong chu bat dau bang 's'.
+    auto panelOf = [&](const std::string& s) {
+        for (auto& l : ui::audit.labs) {
+            if (!l.s.compare(0, s.size(), s)) {
+                return l.box;
+            }
+        }
+        return sf::FloatRect();
+    };
+    auto fresh = [&] {
+        ui::audit = {};
+        ui::audit.on = true;
+        ++states;
+    };
+    // The xem truoc dot va bang tru: moi vi tri tru x moi o quai, bang dot 1 den 9 loai.
+    g.loadMap("MAP_5", "data/map5.txt");
+    g._instructionsDismissed = true;
+    int pairs = 0;
+    for (int n : { 1, 3, 6, 9 }) {
+        g._selected = nullptr;
+        g._towers.clear();
+        g._in.m = {};
+        g._pendingWaveNumber = 1;
+        g._pendingWaveQueue.clear();
+        for (int i = 0; i < n; ++i) {
+            g._pendingWaveQueue.push_back((8 + i) % 14); // Linh Khien co chu thich dai nhat
+        }
+        fresh();
+        g.hudWave(w);
+        std::vector<V> cells;
+        for (auto& b : ui::audit.boxes) {
+            if (b.height == 98) {
+                cells.push_back({ b.left + b.width / 2, b.top + b.height / 2 });
+            }
+        }
+        if ((int)cells.size() != n) {
+            bad("bang dot: khong thay du o quai");
+        }
+        for (int k = 0; k < 18 * 32; ++k) {
+            g._towers.clear();
+            g._towers.push_back(
+                makeTower(&g, "ArcherTower", g._towerBlueprints["ArcherTower"][0],
+                          g._map->getPixelPosition(float(k / 32), float(k % 32), PositionContext::TowerPlacement), 900));
+            g._selected = g._towers[0].get();
+            fresh();
+            g.hudTower(w);
+            const sf::FloatRect tower = panelOf("Nhắm con nào");
+            for (V m : cells) {
+                g._in.m = m;
+                fresh();
+                g.hudWave(w);
+                const sf::FloatRect tip = panelOf("Thử:");
+                ++pairs;
+                if (!tower.width || !tip.width || tower.intersects(tip)) {
+                    bad("the xem truoc dot de len bang tru");
+                }
+            }
+        }
+    }
+    g._selected = nullptr;
+    g._towers.clear();
+    // Thanh mau trum khong che o xay duoc nao.
+    for (auto& m : MAPS) {
+        for (int b : { 7, 13 }) {
+            g.loadMap(m.id, m.dataFile);
+            g._instructionsDismissed = true;
+            g._currentWave = 10;
+            g._waveInProgress = true;
+            g.addEnemy(b, 1, 800);
+            g._toastT = 0;
+            fresh();
+            g.render(w);
+            const sf::FloatRect bar = panelOf(g.enemyTypes()[b].name);
+            for (int k = 0; k < 18 * 32; ++k) {
+                if (g.canBuildAt({ k % 32, k / 32 }) &&
+                    (!bar.width || bar.intersects({ k % 32 * 60.f, k / 32 * 60.f, 60, 60 }))) {
+                    bad("thanh mau trum che o xay duoc o " + m.id);
+                }
+            }
+        }
+    }
+    // Quai don cuc doc moi con duong: chu bay khong de nhau, khong bi HUD che.
+    int crowds = 0, words = 0;
+    for (auto& m : MAPS) {
+        g.loadMap(m.id, m.dataFile);
+        g._instructionsDismissed = true;
+        g._currentWave = 8;
+        g._waveInProgress = true;
+        g._lives = g._maxLives = 9999;
+        for (float at = 60; at < 3600; at += 220) {
+            crowd(g, at);
+            g.render(w); // co HUD roi moi goi lai, nhu trong tran that
+            crowd(g, at);
+            g._toastT = 0;
+            for (int f = 0; f < 50; ++f) {
+                if (f % 5 == 0) {
+                    fresh();
+                    g.render(w);
+                    words += int(g._floats.size());
+                    const std::string s = floatsBad(g);
+                    if (!s.empty()) {
+                        bad(s);
+                    }
+                }
+                g.update(sf::seconds(1 / 60.f));
+            }
+            ++crowds;
+        }
+    }
+    ui::audit = {};
+    if (words < crowds * 20) {
+        bad("dam dong ma gan nhu khong co chu bay nao");
+    }
+    printf("%d cap bang tru x o quai, %d dam dong, %d chu bay\n", pairs, crowds, words);
     printf("Kiem %d trang thai, %d nut, %d nhan: %d FAIL\n", states, hots, labs, failed);
 }
 

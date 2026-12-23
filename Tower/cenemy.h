@@ -94,6 +94,9 @@ public:
 
     float pace() const { return _speed * 2.f; }
 
+    // Giua thanh mau tren dau; chu bay dat phia tren moc nay.
+    float barY() const;
+
     float hitRadius() const { return _big ? 38.f : 22.f; }
 
     sf::Vector2f bodyCentre() const { return _currentPosition.toVector2f() + sf::Vector2f(0, _flying ? -22.f : 2.f); }

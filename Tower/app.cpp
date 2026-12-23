@@ -12,6 +12,16 @@
 
 static const std::string MENU_MUSIC_PATH = "assets/menu_music.ogg", GAME_MUSIC_PATH = "assets/game_music.ogg";
 
+std::filesystem::path findRoot(const std::filesystem::path& cwd, const std::filesystem::path& exeDir) {
+    std::error_code ec;
+    for (const auto& d : { cwd, exeDir, exeDir / "../Tower", exeDir / "../../Tower" }) {
+        if (std::filesystem::exists(d / "assets/VT323-Regular.ttf", ec)) {
+            return d;
+        }
+    }
+    return {};
+}
+
 std::vector<MapInfo> loadMapInfos(const std::string& indexPath) {
     std::vector<MapInfo> maps;
     std::ifstream file(indexPath);

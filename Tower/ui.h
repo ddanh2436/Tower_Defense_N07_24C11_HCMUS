@@ -63,7 +63,7 @@ namespace ui {
     float width(const std::string& s, int size);
     // yMid = giua chu hoa; tra ve be ngang.
     float text(RT& t, const std::string& s, float x, float yMid, int size, sf::Color c = WHITE, Align a = L,
-               bool shadow = true);
+               bool shadow = true, float outline = 0);
     std::vector<std::string> wrap(const std::string& s, int size, float maxW);
     // Doan van tu xuong dong; tra ve y ket thuc.
     float para(RT& t, const std::string& s, float x, float y, int size, float maxW, sf::Color c, Align a = L);

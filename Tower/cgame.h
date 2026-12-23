@@ -45,6 +45,13 @@ struct FloatingText {
     float t;
     int size;
     int icon;
+    std::string base; // chu goc, chua kem "×5"
+    int n = 1;        // so lan da gop
+    int gold = 0;     // > 0: tien thuong, gop bang cach cong lai
+    float w = 0;      // be ngang ca icon
+
+    // Du cho cho dau chong ("ễ") o tren va net xuong ("g", "ạ") o duoi.
+    sf::FloatRect box() const { return { p.x - w / 2, p.y - size * .65f, w, size * 1.12f }; }
 };
 
 class cgame {
@@ -170,7 +177,7 @@ private:
     bool _instructionsDismissed = false, _isGameOver = false, _levelWon = false, _waveInProgress = false,
          _inIntermission = false, _isPaused = false, _levelIsActive = false, _endless = false, _settled = false;
     float _am = 50, _fireCd = 0, _time = 0, _bolt = 0, _leakT = 0, _denyT = 0, _bannerT = 0, _clang = -1,
-          _goldShake = 0, _heartShake = 0, _goldBump = 0, _sellArm = 0;
+          _flashAt = -1, _goldShake = 0, _heartShake = 0, _goldBump = 0, _sellArm = 0;
     Cast _cast = NONE;
     std::string _deny;
     sf::Vector2f _denyP;
@@ -189,6 +196,7 @@ private:
     // HUD tuc thi: click roi vao HUD duoc xu ly o lan ve ke tiep
     ui::In _in;
     std::vector<sf::FloatRect> _hud;
+    sf::FloatRect _toastBox; // the quai moi, khong chan chuot nen khong nam trong _hud
     sf::RenderTexture _world, _light;
     bool _rtReady = false;
 
@@ -240,7 +248,8 @@ private:
     void upgradeSelected();
     void sellSelected();
     void cycleSpeed();
-    void say(sf::Vector2f p, const std::string& s, sf::Color c, int size = 32, int icon = -1);
+    void say(sf::Vector2f p, const std::string& s, sf::Color c, int size = 32, int icon = -1, int gold = 0);
+    void flashScreen(sf::Color c); // chop ca man: toi da 2,5 lan moi giay that
 
     void deny(const std::string& s) { deny(s, _in.m.x < 0 ? sf::Vector2f(960, 836) : _in.m + sf::Vector2f(0, -96)); }
 
@@ -277,7 +286,7 @@ private:
     void hudToast(sf::RenderTarget& t);
     void hudEvent(sf::RenderTarget& t);
     void hudHelp(sf::RenderTarget& t);
-    void hudBoss(sf::RenderTarget& t);
+    const cenemy* leadBoss() const;
     sf::FloatRect towerPanel() const;
     void towerIcon(sf::RenderTarget& t, const std::string& id, int level, float cx, float cy, float scale,
                    sf::Color c = sf::Color::White);
