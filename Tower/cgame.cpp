@@ -1502,8 +1502,8 @@ void cgame::renderPath(sf::RenderTarget& t) {
                     const V q = tower - p;
                     const float k = len(q);
                     if (!ok || k > R || k < std::max(1.f, R0) || (sky && !air) || (!sky && _map->zoneAt(p) == cmap::TUNNEL)) {
-                        c = sky ? C(150, 200, 226, 90) : C(200, 206, 226, 90);
-                        s = 16;
+                        c = sky ? C(120, 226, 255, 175) : C(200, 206, 226, 90); // duong bay van phai doc duoc tren container
+                        s = sky ? 20.f : 16.f;
                     }
                     else {
                         const float dot = (q.x * d.x + q.y * d.y) / k;

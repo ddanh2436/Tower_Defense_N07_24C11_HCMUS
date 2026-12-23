@@ -97,49 +97,65 @@ def croc(f, d):
 # ---------------------------------------------------------------- DIA: than dot, hai giac hut, bo kieu sau do
 def leech(f, d, k=1.0):
     """lung: soc den giua hai hang dom xanh tren nen cam (hirud1); mat truoc: giac hut tron mo ra, ba ham, hang mat"""
+    if d == 'S':
+        return leech_side(f, k)
     c = C(48)
     hump = [0, 2, 5, 7, 4, 1][f]
-    if d == 'S':
-        L = 14 * k - hump * 0.5 * k
-        pts = [(24 - L + 2 * L * i / 9, 37 - math.sin(math.pi * i / 9) * hump * k) for i in range(10)]
-    else:
-        y0, way = (14, 1) if d == 'D' else (41, -1)  # pts[0] = duoi, pts[9] = dau
-        pts = [(24 + math.sin(i / 9 * 2.6 * math.pi + ph(f)) * 3.4 * k, y0 + way * i * (2.35 - hump * 0.06) * k) for i in range(10)]
-        y9 = sum(y for _, y in pts) / 10
-        pts = [(x, y + 28 - y9) for x, y in pts]  # con nho van dung giua khung
-    order = range(9, -1, -1) if d != 'D' else range(10)
-    for i in order:
-        x, y = pts[i]
-        t = i / 9 if d == 'S' else 1 - i / 9
-        r = (2.4 + 4.2 * math.sin(math.pi * (0.16 + t * 0.7))) * k
+    y0, way = (14, 1) if d == 'D' else (41, -1)  # pts[0] = duoi, pts[9] = dau
+    pts = [(24 + math.sin(i / 9 * 2.6 * math.pi + ph(f)) * 3.4 * k, y0 + way * i * (2.35 - hump * 0.06) * k) for i in range(10)]
+    y9 = sum(y for _, y in pts) / 10
+    pts = [(x, y + 28 - y9) for x, y in pts]  # con nho van dung giua khung
+    rad = [(2.4 + 4.2 * math.sin(math.pi * (0.16 + (1 - i / 9) * 0.7))) * k for i in range(10)]
+    for i in range(9, -1, -1) if d == 'U' else range(10):
+        (x, y), r = pts[i], rad[i]
         c.ell(x, y - r * 0.35, r, r * 0.86, LEECH, sep=LEECH[0])
     for i in range(1, 9):  # hoa van ve sau cung de dot ke khong de mat
-        x, y = pts[i]
-        t = i / 9 if d == 'S' else 1 - i / 9
-        r = (2.4 + 4.2 * math.sin(math.pi * (0.16 + t * 0.7))) * k
-        if d == 'S':
-            c.px([(x - 1, y - r * 0.75), (x, y - r * 0.75)], 'c5cf4d')
-            c.px([(x, y - r * 0.2)], '2a2320')
-        else:
-            c.px([(x, y - 1), (x, y)], '2a2320')
-            c.px([(x - r * 0.55, y - 1), (x - r * 0.55, y), (x + r * 0.55, y - 1), (x + r * 0.55, y)], 'c5cf4d')
+        (x, y), r = pts[i], rad[i]
+        c.px([(x, y - 1), (x, y)], '2a2320')
+        c.px([(x - r * 0.55, y - 1), (x - r * 0.55, y), (x + r * 0.55, y - 1), (x + r * 0.55, y)], 'c5cf4d')
     if d == 'U':  # quay lung: chi thay dia bam o duoi
         c.ell(pts[0][0], pts[0][1] + 1, 4.2 * k, 2.8 * k, PALE, sep=K)
         return c.outline()
-    hx, hy = pts[0] if d == 'S' else pts[9]
-    if d == 'S':
-        c.ell(hx - 1.5, hy - 2, 4 * k, 4.6 * k, LEECH, sep=K)
-        c.ell(hx - 4 * k, hy - 0.5, 2 * k, 3.4 * k, PALE, sep=K)
-        c.px([(hx - 1.5, hy - 4.6 * k), (hx + 1, hy - 5 * k)], 'fff3cf')
-        c.ell(pts[9][0] + 2, pts[9][1] + 0.5, 3 * k, 2 * k, PALE, sep=K)
-    else:
-        c.ell(hx, hy, 6.6 * k, 6 * k, PALE, sep=K)
-        c.ell(hx, hy + 0.6, 4.3 * k, 3.9 * k, ['5a1f33', '8a2f3f', 'b8434a', 'd9666a'], sep=K)
-        c.ell(hx, hy + 0.8, 2 * k, 1.9 * k, [K] * 4, sep=None)
-        for a in (-90, 30, 150):  # ba ham
-            c.px([(hx + math.cos(math.radians(a)) * 2.7 * k, hy + 0.8 + math.sin(math.radians(a)) * 2.5 * k)], 'fff3cf')
-        for e in (-1, 1):
-            c.px([(hx + e * 4 * k, hy - 5 * k), (hx + e * 4 * k, hy - 5 * k - 1)], 'fff3cf')
+    hx, hy = pts[9]
+    c.ell(hx, hy, 6.6 * k, 6 * k, PALE, sep=K)
+    c.ell(hx, hy + 0.6, 4.3 * k, 3.9 * k, ['5a1f33', '8a2f3f', 'b8434a', 'd9666a'], sep=K)
+    c.ell(hx, hy + 0.8, 2 * k, 1.9 * k, [K] * 4, sep=None)
+    for a in (-90, 30, 150):  # ba ham
+        c.px([(hx + math.cos(math.radians(a)) * 2.7 * k, hy + 0.8 + math.sin(math.radians(a)) * 2.5 * k)], 'fff3cf')
+    for e in (-1, 1):
+        c.px([(hx + e * 4 * k, hy - 5 * k), (hx + e * 4 * k, hy - 5 * k - 1)], 'fff3cf')
+    return c.outline()
+
+
+def leech_side(f, k):
+    """nhin ngang (hirud1): bung day nam sat dat, co thuon dan va ngoc len, giac hut nho o dinh"""
+    c = C(48)
+    sway, hump = math.sin(ph(f)) * 2.2, [0, 1.5, 3, 4, 2.5, 1][f]
+    ctrl = [(9 + sway, 15 - hump * 0.4), (12 + sway * 0.4, 31), (17, 41), (28, 37 - hump * 2), (41 - hump, 40)]
+    n = 26
+    pts = []
+    for i in range(n):  # Bezier bac 4
+        t = i / (n - 1)
+        x, y = (sum(math.comb(4, j) * (1 - t) ** (4 - j) * t ** j * q[a] for j, q in enumerate(ctrl)) for a in (0, 1))
+        r = 1.9 + 4.6 * math.sin(math.pi * min(1, t * 0.86 + 0.02)) ** 0.9
+        pts.append((24 + (x - 24) * k, 41 + (y - 41) * k, r * k))
+    def off(i, q):  # diem lech q lan ban kinh ve phia lung
+        x, y, r = pts[i]
+        a, z = pts[max(0, i - 1)], pts[min(n - 1, i + 1)]
+        dx, dy = z[0] - a[0], z[1] - a[1]
+        l = math.hypot(dx, dy)
+        return x + dy / l * r * q, y - dx / l * r * q
+
+    for q, w, col in ((0, 1, LEECH[0]), (0.16, 0.78, LEECH[1]), (0.34, 0.52, LEECH[2]), (0.6, 0.2, LEECH[3])):  # bung toi, lung sang
+        for i in range(n):
+            c.ell(*off(i, q), pts[i][2] * w, pts[i][2] * w, [col] * 4, sep=None)
+    for i in range(2, n - 1, 3):  # vanh dot vuong goc voi than, dom xanh doc song lung
+        c.px([off(i, q / 10) for q in range(-8, 9, 2)], LEECH[0])
+        c.px([off(i + 1, 0.3)], 'c5cf4d')
+        c.px([off(i + 1, -0.25)], '2a2320')
+    hx, hy, _ = pts[0]
+    c.ell(hx - 0.5, hy - 1, 3 * k, 2 * k, PALE, sep=K)
+    c.px([(hx - 1, hy - 1)], '5a1f33')
     return c.outline()
 
 

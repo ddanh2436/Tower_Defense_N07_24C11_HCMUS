@@ -1,5 +1,6 @@
 // Kiem thu viet tu spec (khong suy tu code). Chay trong Tower/, ma thoat khac 0 khi co loi.
 // Chi dung tep data/_spec_*; khong dung toi savegame.txt, leaderboards.txt, progress.txt cua nguoi choi.
+#include <map>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -1111,6 +1112,847 @@ struct Harness {
             check(g.isGameOver() && !g.hasWon(), "14.khong tru thi thua MAP_" + std::to_string(m));
         }
     }
+    // ------------------------------------------------------------ 15. phim ky nang
+    static float gap(V a, V b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+    // Map 1: mot con le o dau duong, ba con dung chum o xa (ngoai tam chuong cua nhau).
+    static void clusters(cgame& g) {
+        load(g, 1);
+        foe(g, 0, 200);
+        for (int i = 0; i < 3; ++i) {
+            foe(g, 0, 1500.f + i * 15);
+        }
+        g._am = 100;
+    }
+
+    static bool bellHit(cgame& g, bool lone) { // dung mot trong hai cum quay dau
+        const bool one = g._enemies[0].isReversed();
+        const bool three = g._enemies[1].isReversed() && g._enemies[2].isReversed() && g._enemies[3].isReversed();
+        return g._am == 0 && one == lone && three == !lone;
+    }
+
+    static void keys() {
+        fresh();
+        const V empty(960, 1070);
+        {
+            cgame g;
+            clusters(g);
+            const V lone = g._enemies[0].getPosition();
+            check(gap(lone, g._enemies[2].getPosition()) > 500, "15.du_lieu: hai cum cach xa nhau");
+            g._in.m = lone;
+            g.handleKey(sf::Keyboard::Q);
+            check(bellHit(g, true), "15.Q_tai_con_tro: ra ngay tai con tro du cho khac dong hon");
+        }
+        {
+            cgame g;
+            clusters(g);
+            g._in.m = empty;
+            check(g.castWorth(cgame::BELL, empty) == 0, "15.du_lieu: cho trong khong co muc tieu");
+            g.handleKey(sf::Keyboard::Q);
+            check(bellHit(g, false), "15.Q_cho_trong: tu chon cho dong");
+        }
+        {
+            cgame g;
+            clusters(g);
+            g._in.m = g._enemies[0].getPosition();
+            g._hud = { { g._in.m.x - 5, g._in.m.y - 5, 10, 10 } };
+            g.handleKey(sf::Keyboard::Q);
+            check(bellHit(g, false), "15.Q_tren_HUD: khong ra chieu duoi bang HUD");
+        }
+        {
+            cgame g;
+            clusters(g);
+            const V p = g._enemies[0].getPosition();
+            g._in.m = V(p.x, -20);
+            if (gap(g._in.m, p) > 200) {
+                g._in.m = V(-20, p.y);
+            }
+            check(g.castWorth(cgame::BELL, g._in.m) > 0, "15.du_lieu: diem ngoai man van cham quai");
+            g.handleKey(sf::Keyboard::Q);
+            check(bellHit(g, false), "15.Q_ngoai_man: tu chon cho dong");
+        }
+        { // Bam nut HUD that su: ve HUD, bam, ve lan nua.
+            cgame g;
+            clusters(g);
+            sf::RenderTexture rt;
+            rt.create(1920, 1080);
+            g.hudSpells(rt);
+            g._in.m = { g.SPELL[0].left + 50, g.SPELL[0].top + 50 };
+            g.handleClick();
+            g.hudSpells(rt);
+            check(bellHit(g, false), "15.nut_HUD_chuong: bam nut la ra o cho dong");
+        }
+        { // R: tai con tro, tu chon, dang hoi chieu.
+            cgame g;
+            clusters(g);
+            g._in.m = g._enemies[0].getPosition();
+            g.handleKey(sf::Keyboard::R);
+            check(g._fireCd > 0 && g._strikes.size() == 1 && gap(g._strikes[0].p, g._in.m) < 1,
+                  "15.R_tai_con_tro: ra ngay");
+            const float cd = g._fireCd;
+            g.handleKey(sf::Keyboard::R);
+            check(g._strikes.size() == 1 && g._fireCd == cd, "15.R_dang_hoi: khong ra them, khong hoi lai");
+            g._strikes.clear();
+            g._fireCd = 0;
+            g._in.m = empty;
+            g.handleKey(sf::Keyboard::R);
+            check(g._strikes.size() == 1 && gap(g._strikes[0].p, g._enemies[2].getPosition()) <= cgame::FIRE_R,
+                  "15.R_cho_trong: roi vao cum dong");
+        }
+        { // Khong co muc tieu / thieu Am.
+            cgame g;
+            load(g, 1);
+            put(g, "ArcherTower", V(900, 400));
+            run(g, 3);
+            g._am = 100;
+            g._in.m = V(900, 400);
+            g.handleKey(sf::Keyboard::Q);
+            g.handleKey(sf::Keyboard::R);
+            check(g._am == 100 && g._fireCd == 0 && g._strikes.empty(), "15.Q_R_khong_quai: khong mat Am, khong hoi");
+            g._in.m = empty;
+            g.handleKey(sf::Keyboard::W);
+            check(g._am == 100 && g._towers[0]->haste == 0, "15.W_tru_ranh: con tro cho trong thi giu Am");
+            g._in.m = V(900, 450);
+            g.handleKey(sf::Keyboard::W);
+            check(g._am == 40 && g._towers[0]->haste > 0, "15.W_con_tro_trung_tru_ranh: van cho");
+            g._towers[0]->haste = 0;
+            g._am = 59;
+            g.handleKey(sf::Keyboard::W);
+            check(g._am == 59 && g._towers[0]->haste == 0, "15.W_thieu_Am");
+            g._am = 100;
+            g._in.m = empty;
+            g._towers[0]->stun = 3;
+            g.handleKey(sf::Keyboard::W);
+            check(g._am == 40 && g._towers[0]->stun == 0 && g._towers[0]->haste > 0,
+                  "15.W_tru_te_liet: tu tim, go te liet");
+        }
+        { // W tu tim tru dang ban.
+            cgame g;
+            load(g, 1);
+            foe(g, 0, 400);
+            put(g, "ArcherTower", g._enemies[0].getPosition() + V(0, 90));
+            g._enemies[0]._maxHealth = 1000000;
+            g._enemies[0].setHealth(1000000);
+            for (int i = 0; i < 180; ++i) {
+                g._enemies[0].setTravelled(400);
+                g.update(sf::seconds(1 / 60.f));
+            }
+            g._am = 60;
+            g._in.m = empty;
+            g.handleKey(sf::Keyboard::W);
+            check(g._am < 1 && g._towers[0]->haste > 0, "15.W_tru_dang_ban: tu tim va ra ngay");
+        }
+        { // The su kien, the mo man, dang dat tru.
+            cgame g;
+            clusters(g);
+            g._in.m = g._enemies[0].getPosition();
+            g._eventChoices = { cgame::EV_RED, cgame::EV_FOG };
+            for (auto k : { sf::Keyboard::Q, sf::Keyboard::W, sf::Keyboard::R }) {
+                g.handleKey(k);
+            }
+            check(g._am == 100 && g._fireCd == 0 && !g._enemies[0].isReversed() && g._eventChoices.size() == 2,
+                  "15.the_su_kien: phim khong ra chieu");
+            g._eventChoices.clear();
+            for (auto k : { sf::Keyboard::Q, sf::Keyboard::R }) {
+                g._instructionsDismissed = false;
+                g.handleKey(k);
+                check(g._instructionsDismissed && g._am == 100 && g._fireCd == 0 && !g._enemies[0].isReversed(),
+                      "15.the_mo_man: phim chi dong the " + std::to_string(int(k)));
+            }
+            g._placing = "ArcherTower";
+            g.handleKey(sf::Keyboard::Q);
+            check(g._am == 0 && g._placing == "ArcherTower", "15.dang_dat_tru: ra chieu van giu tru dang dat");
+        }
+    }
+
+    // ------------------------------------------------------------ 16. vung duong
+    static float zoneAt(cgame& g, int i, int kind) { // quang duong o giua doan dau tien nam trong vung
+        cenemy& e = g._enemies[i];
+        float a = -1, b = -1;
+        for (float d = 0; d < 9000; d += 4) {
+            e.setTravelled(d);
+            if (g._map->zoneAt(e.getPosition()) == kind) {
+                a = a < 0 ? d : a;
+                b = d;
+            }
+            else if (a >= 0) {
+                break;
+            }
+        }
+        e.setTravelled((a + b) / 2);
+        return a < 0 ? -1 : (a + b) / 2;
+    }
+
+    static void tough(cenemy& e) {
+        e._maxHealth = 1000000;
+        e.setHealth(1000000);
+    }
+
+    static float lost(const cenemy& e) { return 1000000 - e.getHealth(); }
+
+    static void tick(cgame& g, float s) {
+        for (int i = 0; i < int(s * 60 + .5f); ++i) {
+            g.updateEnemies(1 / 60.f);
+            g.cleanupInactiveObjects();
+        }
+    }
+
+    // Giu con 0 dung yen tai d trong khi tru ban; tra ve sat thuong no nhan.
+    static float shot(cgame& g, float d, float s) {
+        tough(g._enemies[0]);
+        for (int i = 0; i < int(s * 60); ++i) {
+            g._enemies[0].setTravelled(d);
+            g.update(sf::seconds(1 / 60.f));
+        }
+        return lost(g._enemies[0]);
+    }
+
+    static void zones() {
+        fresh();
+        { // Ham.
+            cgame g;
+            load(g, 7);
+            foe(g, ::foe::TROOPER, 0);
+            const float in = zoneAt(g, 0, cmap::TUNNEL);
+            check(in > 0, "16.du_lieu: MAP_7 co ham tren duong");
+            tough(g._enemies[0]);
+            tick(g, 1 / 60.f);
+            g._enemies[0].setTravelled(in);
+            tick(g, 1 / 60.f);
+            const V p = g._enemies[0].getPosition();
+            g.damageEnemy(g._enemies[0], 100, nullptr, true);
+            g.applySplashDamage(p, 100, 100, -1, false, false);
+            check(lost(g._enemies[0]) == 0, "16.ham: don thang va no lan khong trung");
+            put(g, "MineTower", p + V(0, 100));
+            g._mines = { { p, p, g._towers[0]->getId(), 1.f } };
+            g.stepArms(1 / 60.f);
+            check(lost(g._enemies[0]) == 0 && g._mines.size() == 1, "16.ham: min khong no, khong trung");
+            g._towers.clear();
+            g._mines.clear();
+            g._strikes.push_back({ p, .01f });
+            g.step(1 / 60.f);
+            check(lost(g._enemies[0]) == 0, "16.ham: Mua Lua khong trung");
+            put(g, "GatlingTower", p + V(0, 100));
+            check(shot(g, in, 3) == 0, "16.ham: tru khong ban trung");
+            { // Doi chung: bo vung ham di thi cung cho do, cung cach danh, phai trung.
+                const auto keep = g._map->zones;
+                g._map->zones.clear();
+                check(shot(g, in, 3) > 0, "16.doi_chung: khong co ham thi tru ban trung");
+                g._towers.clear();
+                g._bullets.clear();
+                tough(g._enemies[0]);
+                put(g, "MineTower", p + V(0, 100));
+                const V here = g._enemies[0].getPosition();
+                g._mines = { { here, here, g._towers[0]->getId(), 1.f } };
+                g.stepArms(1 / 60.f);
+                check(lost(g._enemies[0]) > 0, "16.doi_chung: khong co ham thi min trung");
+                tough(g._enemies[0]);
+                g._strikes.push_back({ here, .01f });
+                g.step(1 / 60.f);
+                check(lost(g._enemies[0]) > 0, "16.doi_chung: khong co ham thi Mua Lua trung");
+                g._map->zones = keep;
+            }
+            g._towers.clear();
+            g._enemies[0].setTravelled(in);
+            tick(g, 2 / 60.f);
+            g._am = 100;
+            g.castAt(cgame::BELL, g._enemies[0].getPosition());
+            tick(g, .5f);
+            check(g._enemies[0].isReversed() && g._enemies[0].travelled() < in - 10, "16.ham: chuong van lam quay dau");
+            g._enemies.clear();
+            foe(g, ::foe::DRONE, 0);
+            zoneAt(g, 0, cmap::TUNNEL);
+            tough(g._enemies[0]);
+            tick(g, 1 / 60.f);
+            const bool over = g._map->zoneAt(g._enemies[0].getPosition()) == cmap::TUNNEL;
+            g.damageEnemy(g._enemies[0], 100, nullptr, true);
+            check(over && lost(g._enemies[0]) == 100, "16.ham: quai bay khong bi che");
+        }
+        { // Duong bay rieng cua MAP_8.
+            cgame g;
+            load(g, 8);
+            foe(g, ::foe::DRONE, 0);
+            foe(g, ::foe::TROOPER, 0);
+            std::set<int> fy, wy;
+            for (float d = 100; d < 1800; d += 100) {
+                g._enemies[0].setTravelled(d);
+                g._enemies[1].setTravelled(d);
+                fy.insert(int(g._enemies[0].getPosition().y / 60));
+                wy.insert(int(g._enemies[1].getPosition().y / 60));
+            }
+            check(g._map->hasAirPath() && fy.size() <= 2 && wy.size() >= 4, "16.MAP_8: bay thang, bo di vong");
+        }
+        { // Bun.
+            cgame g;
+            load(g, 9);
+            foe(g, 0, 0);
+            const float in = zoneAt(g, 0, cmap::MUD);
+            check(in > 0, "16.du_lieu: MAP_9 co bun");
+            auto moved = [&](float from) {
+                g._enemies[0].setTravelled(from);
+                tick(g, 2 / 60.f);
+                const float a = g._enemies[0].travelled();
+                tick(g, 1);
+                return g._enemies[0].travelled() - a;
+            };
+            const float dry = moved(100), wet = moved(in - 40);
+            check(dry > 10 && std::abs(wet / dry - .75f) < .02f, "16.bun: di toi x0,75 (" + std::to_string(wet / dry) + ")");
+            g._enemies[0].setTravelled(in);
+            tick(g, 2 / 60.f);
+            g._enemies[0].ring(3);
+            tick(g, 1 / 60.f);
+            const float at = g._enemies[0].travelled();
+            tick(g, 1);
+            check(g._enemies[0].isReversed() && std::abs(g._enemies[0].travelled() - at) < .5f,
+                  "16.bun: bi day lui thi dung yen");
+            g._enemies.clear();
+            foe(g, ::foe::CROC, 0);
+            zoneAt(g, 0, cmap::MUD);
+            tick(g, 2 / 60.f);
+            put(g, "ArcherTower", g._enemies[0].getPosition() + V(0, 100));
+            run(g, 3);
+            check(shot(g, in, 3) == 0, "16.ca_sau: di toi trong bun thi khong bi ban");
+            g._am = 100;
+            g.castAt(cgame::BELL, g._enemies[0].getPosition());
+            check(g._enemies[0].isReversed() && shot(g, in, 2) > 0, "16.ca_sau: bi go thi ban trung duoc");
+        }
+        { // Dung nham.
+            cgame g;
+            load(g, 10);
+            foe(g, 0, 0);
+            foe(g, 10, 0); // Doi Nen
+            const float in = zoneAt(g, 0, cmap::LAVA), air = zoneAt(g, 1, cmap::LAVA);
+            check(in > 0 && air > 0, "16.du_lieu: MAP_10 co khe lua");
+            tough(g._enemies[0]);
+            tough(g._enemies[1]);
+            put(g, "ArcherTower", g._enemies[0].getPosition() + V(100, 0));
+            auto hold = [&] {
+                g._enemies[0].setTravelled(in);
+                g._enemies[1].setTravelled(air);
+                g.updateEnemies(1 / 60.f);
+            };
+            for (int i = 0; i < 60 * 20; ++i) {
+                hold();
+            }
+            check(lost(g._enemies[0]) == 0 && g._lavaT == 0, "16.lua: ngoai dot thi khong chay");
+            g._waveInProgress = true;
+            std::vector<float> hits;
+            float last = 0;
+            for (int i = 1; i <= 60 * 32; ++i) {
+                hold();
+                if (lost(g._enemies[0]) > last) {
+                    hits.push_back(i / 60.f);
+                    last = lost(g._enemies[0]);
+                }
+            }
+            float end1 = 0, start2 = 0;
+            for (float t : hits) {
+                if (t <= 17) {
+                    end1 = t;
+                }
+                else if (!start2) {
+                    start2 = t;
+                }
+            }
+            check(!hits.empty() && hits[0] > 12.9f && hits[0] < 13.4f && end1 > 15.5f && end1 < 16.1f && start2 > 28.9f &&
+                      start2 < 29.4f,
+                  "16.lua: phun 3 giay cuoi moi chu ky 16 giay");
+            check(lost(g._enemies[1]) == 0, "16.lua: khong dot quai bay");
+            check(g._towers.size() == 1 && g._towers[0]->stun == 0, "16.lua: khong hai tru");
+            g._waveInProgress = false;
+            g._lavaT = 14;
+            const float a = lost(g._enemies[0]);
+            for (int i = 0; i < 60 * 3; ++i) {
+                hold();
+            }
+            const float b = lost(g._enemies[0]);
+            for (int i = 0; i < 60 * 30; ++i) {
+                hold();
+            }
+            check(b > a && lost(g._enemies[0]) == b && (g._lavaT < 1 || g._lavaT >= 15.9f),
+                  "16.lua: het dot giua luc phun thi phun not roi tat");
+            g._towers.clear();
+            auto fireAt = [&](V p) {
+                g._waveInProgress = true;
+                g._lavaT = 2;
+                g._fireCd = 0;
+                g.castAt(cgame::FIRE, p);
+                for (int i = 0; i < 40; ++i) {
+                    g.step(1 / 60.f);
+                }
+                return g._lavaT;
+            };
+            const V p = g._enemies[0].getPosition();
+            check(fireAt(p) >= 13, "16.lua: Mua Lua cham khe thi phun ngay");
+            check(fireAt(V(30, 30)) < 3, "16.lua: Mua Lua xa khe khong kich");
+        }
+    }
+
+    // ------------------------------------------------------------ 17. quai moi
+    static int count(cgame& g, int type) {
+        return int(std::count_if(g._enemies.begin(), g._enemies.end(),
+                                 [&](const cenemy& e) { return e.isAlive() && e.getTypeIndex() == type; }));
+    }
+
+    static void kill(cgame& g, int i) {
+        g.damageEnemy(g._enemies[i], 2000000, nullptr, true);
+        g.cleanupInactiveObjects();
+    }
+
+    static void monsters() {
+        fresh();
+        {
+            cgame g;
+            load(g, 9);
+            foe(g, ::foe::LEECH, 600);
+            kill(g, 0);
+            check(count(g, ::foe::LEECHLET) == 2, "17.dia_bun: chet tach 2 Dia Con");
+        }
+        { // Coc Chua.
+            cgame g;
+            load(g, 9);
+            foe(g, ::foe::TOAD, 300);
+            tough(g._enemies[0]);
+            float puff = -1, spit = -1;
+            for (int i = 1; i <= 60 * 30 && spit < 0; ++i) {
+                tick(g, 1 / 60.f);
+                if (puff < 0 && g._enemies[0].drag == 0) {
+                    puff = i / 60.f;
+                }
+                if (count(g, ::foe::LEECHLET)) {
+                    spit = i / 60.f;
+                }
+            }
+            check(puff > 0 && spit > puff && count(g, ::foe::LEECHLET) == 2, "17.coc: phong co roi sinh 2 Dia Con");
+            cgame h;
+            load(h, 9);
+            foe(h, ::foe::TOAD, 300);
+            tough(h._enemies[0]);
+            tick(h, puff + .2f);
+            h._am = 100;
+            h.castAt(cgame::BELL, h._enemies[0].getPosition());
+            tick(h, spit - puff + 1);
+            check(count(h, ::foe::LEECHLET) == 0, "17.coc: go luc phong co thi khong sinh luot do");
+        }
+        { // Than Lan.
+            cgame g;
+            load(g, 10);
+            foe(g, ::foe::LIZARD, 300);
+            foe(g, ::foe::CRAB, 300);
+            tough(g._enemies[0]);
+            tough(g._enemies[1]);
+            const float full = float(g.fireDamage());
+            g.applySplashDamage(g._enemies[0].getPosition(), 200, int(full), -1, true, true);
+            check(lost(g._enemies[1]) == full && lost(g._enemies[0]) == float(int(full) / 2),
+                  "17.than_lan: nua Mua Lua, con khac an du");
+            tough(g._enemies[0]);
+            const float in = zoneAt(g, 0, cmap::LAVA);
+            g._lavaT = 13;
+            for (int i = 0; i < 60; ++i) {
+                g._enemies[0].setTravelled(in);
+                g.updateEnemies(1 / 60.f);
+            }
+            check(lost(g._enemies[0]) == 0, "17.than_lan: mien dung nham");
+        }
+        { // Cua.
+            cgame g;
+            load(g, 10);
+            check(hit(g, ::foe::CRAB, 30, 1) == 16 && hit(g, ::foe::CRAB, 30, -1) == 16, "17.cua: giap 14 hai phia");
+            g._enemies.clear();
+            foe(g, ::foe::CRAB, 0);
+            tough(g._enemies[0]);
+            const float in = zoneAt(g, 0, cmap::LAVA);
+            g._lavaT = 12.99f;
+            g.updateEnemies(1 / 30.f);
+            check(lost(g._enemies[0]) > 0, "17.du_lieu: cua bi dot mot nhip");
+            g._lavaT = 0;
+            g._enemies[0].setTravelled(100);
+            auto ar = [&] { return g._enemies[0].armourAt(cenemy::FRONT) * 100 + g._enemies[0].armourAt(cenemy::BACK); };
+            tick(g, 5.8f);
+            const int cracked = ar();
+            tick(g, .4f);
+            check(in > 0 && cracked == 202 && ar() == 1414,
+                  "17.cua: giap 2 trong 6 giay (" + std::to_string(cracked) + "/" + std::to_string(ar()) + ")");
+        }
+        { // Rua.
+            cgame g;
+            load(g, 10);
+            foe(g, ::foe::TURTLE, 600);
+            auto all = [&](int v) {
+                const cenemy& e = g._enemies[0];
+                return e.armourAt(cenemy::FRONT) == v && e.armourAt(cenemy::SIDE_ZONE) == v &&
+                       e.armourAt(cenemy::BACK) == v;
+            };
+            bool shell = false;
+            for (int i = 0; i < 60 * 30 && !shell; ++i) {
+                tick(g, 1 / 60.f);
+                shell = all(18);
+            }
+            check(shell, "17.rua: rut mai giap 18 moi phia");
+            g._am = 100;
+            g.castAt(cgame::BELL, g._enemies[0].getPosition());
+            tick(g, .1f);
+            check(all(0), "17.rua: bi go luc rut mai thi giap 0");
+        }
+        { // Xe tang, Xe cho quan.
+            cgame g;
+            load(g, 7);
+            check(hit(g, ::foe::TANK, 30, 1) == 12 && hit(g, ::foe::TANK, 30, -1) == 29, "17.xe_tang: truoc 18, lung 1");
+            g._enemies.clear();
+            foe(g, ::foe::APC, 600);
+            kill(g, 0);
+            check(count(g, ::foe::TROOPER) == 3, "17.xe_cho_quan: no tha 3 Linh May");
+            g._enemies.clear();
+            foe(g, ::foe::APC, 600);
+            g._enemies[0].ring(3);
+            tick(g, .2f);
+            kill(g, 0);
+            check(count(g, ::foe::TROOPER) == 0, "17.xe_cho_quan: no luc dang lui thi khong tha");
+        }
+        { // Xe pha song.
+            cgame g;
+            load(g, 7);
+            foe(g, ::foe::JAMMER, 600);
+            foe(g, ::foe::TROOPER, 640);
+            foe(g, ::foe::TROOPER, 940);
+            g._am = 100;
+            g.castAt(cgame::BELL, g._enemies[0].getPosition() + V(0, 1));
+            const bool away = gap(g._enemies[2].getPosition(), g._enemies[0].getPosition()) > 200;
+            check(away && g._enemies[0].isReversed() && !g._enemies[1].isReversed(),
+                  "17.pha_song: che cho quai quanh, khong che chinh no");
+            g._enemies[0].setTravelled(2000);
+            g._am = 100;
+            g.castAt(cgame::BELL, g._enemies[1].getPosition());
+            check(g._enemies[1].isReversed(), "17.pha_song: xa no thi nghe chuong");
+        }
+        { // Phao dai xich.
+            cgame g;
+            load(g, 7);
+            foe(g, ::foe::FORTRESS, 600);
+            const V p = g._enemies[0].getPosition();
+            put(g, "GatlingTower", p + V(0, 120));
+            put(g, "MortarTower", p + V(0, -200));
+            run(g, 3);
+            g._towers[0]->stun = g._towers[1]->stun = 0;
+            tough(g._enemies[0]);
+            auto stunned = [&] { return (g._towers[0]->stun > 0) + (g._towers[1]->stun > 0); };
+            auto until = [&](const std::function<bool()>& f) {
+                int i = 0;
+                for (; i < 60 * 30 && !f(); ++i) {
+                    tick(g, 1 / 60.f);
+                }
+                return i / 60.f;
+            };
+            until([&] { return g._enemies[0].aimT > 0; });
+            const float t = until([&] { return stunned() > 0; });
+            check(std::abs(t - 2) < .1f && stunned() == 1,
+                  "17.phao_dai: ngam 2 giay roi te 1 tru (" + std::to_string(t) + " s)");
+            g._towers[0]->stun = g._towers[1]->stun = 0;
+            g._enemies[0].setTravelled(600);
+            until([&] { return g._enemies[0].aimT > 0; });
+            tick(g, 1);
+            g._am = 100;
+            g.castAt(cgame::BELL, g._enemies[0].getPosition());
+            const bool rung = g._enemies[0].isReversed();
+            tick(g, 2.5f);
+            check(rung && stunned() == 0, "17.phao_dai: go luc ngam thi hong phat ban");
+        }
+        { // Tau me.
+            cgame g;
+            load(g, 8);
+            foe(g, ::foe::MOTHERSHIP, 300);
+            tough(g._enemies[0]);
+            tick(g, 5.8f);
+            const int a = count(g, ::foe::DRONE);
+            tick(g, .4f);
+            const int b = count(g, ::foe::DRONE);
+            tick(g, 6);
+            const int c = count(g, ::foe::DRONE);
+            check(a == 0 && b == 2 && c == 4, "17.tau_me: moi 6 giay tha 2 may bay con (" + std::to_string(a) + "/" +
+                                                  std::to_string(b) + "/" + std::to_string(c) + ")");
+            g._enemies.erase(g._enemies.begin() + 1, g._enemies.end());
+            g._enemies[0].setTravelled(900);
+            g._enemies[0].skill = 5.9f;
+            g._enemies[0].ring(20);
+            tick(g, 8);
+            check(g._enemies[0].isReversed() && count(g, ::foe::DRONE) == 0, "17.tau_me: dang lui thi khong tha");
+        }
+    }
+
+    // ------------------------------------------------------------ 18. khi tai
+    static float fireFor(cgame& g, float s) { // chi tru ban, quai dung yen
+        const float before = lost(g._enemies[0]);
+        for (int i = 0; i < int(s * 60 + .5f); ++i) {
+            for (auto& t : g._towers) {
+                t->update(sf::seconds(1 / 60.f), g._enemies, g._bullets);
+            }
+            g.updateBullets(sf::seconds(1 / 60.f));
+            g.handleCollisions();
+        }
+        return lost(g._enemies[0]) - before;
+    }
+
+    static void arms() {
+        fresh();
+        for (int m = 1; m <= 10; ++m) {
+            cgame g;
+            load(g, m);
+            g._money = 100000;
+            std::set<std::string> got;
+            for (int k = 0; k < 5; ++k) {
+                g._placing.clear();
+                g.handleKey(sf::Keyboard::Key(sf::Keyboard::Num1 + k));
+                got.insert(g._placing);
+            }
+            const std::set<std::string> arm = { "GatlingTower", "MortarTower", "SamTower", "MineTower",
+                                                "SpeakerTower" },
+                                        old = { "ArcherTower", "CannonTower", "IceTower", "TeslaTower",
+                                                "BallistaTower" };
+            check(got == (m == 7 || m == 8 ? arm : old), "18.phim_1_5 MAP_" + std::to_string(m));
+        }
+        cgame g;
+        load(g, 7);
+        { // Sung xoay.
+            foe(g, 0, 600);
+            tough(g._enemies[0]);
+            put(g, "GatlingTower", g._enemies[0].getPosition() + V(0, 100));
+            g._towers[0]->_currentState = cbasictower::IDLE;
+            const float first = fireFor(g, 1);
+            fireFor(g, 2);
+            const float late = fireFor(g, 1);
+            check(first > 0 && late > first * 1.4f,
+                  "18.sung_xoay: ban lau thi nhanh hon (" + std::to_string(first) + " -> " + std::to_string(late) + ")");
+        }
+        { // Coi.
+            g._towers.clear();
+            g._enemies.clear();
+            foe(g, ::foe::TROOPER, 600);
+            const V p = g._enemies[0].getPosition();
+            auto* m = put(g, "MortarTower", p + V(0, 139));
+            const int close = m->findTarget(g._enemies);
+            auto* reach = put(g, "MortarTower", p + V(0, 142));
+            check(close == -1 && reach->findTarget(g._enemies) == g._enemies[0].getId(), "18.coi: gan hon 140 px thi bo");
+            g._enemies.clear();
+            foe(g, ::foe::DRONE, 600);
+            auto* c = put(g, "MortarTower", g._enemies[0].getPosition() + V(0, 250));
+            check(c->findTarget(g._enemies) == -1, "18.coi: khong ban quai bay");
+        }
+        { // Ten lua.
+            g._towers.clear();
+            g._enemies.clear();
+            foe(g, 0, 700);
+            foe(g, ::foe::DRONE, 0);
+            const V p = g._enemies[0].getPosition();
+            g._enemies[1].setPosition(cpoint(p + V(60, 0)));
+            auto* s = put(g, "SamTower", p + V(0, 150));
+            check(s->findTarget(g._enemies) == g._enemies[1].getId(), "18.ten_lua: uu tien quai bay du di sau");
+            const float one = float(s->damage()), n = float(s->getCurrentLevelData().count);
+            for (int type : { 0, int(::foe::DRONE) }) {
+                g._enemies.clear();
+                g._bullets.clear();
+                g._towers.clear();
+                foe(g, type, 700);
+                tough(g._enemies[0]);
+                put(g, "SamTower", g._enemies[0].getPosition() + V(0, 150))->_currentState = cbasictower::IDLE;
+                const float d = fireFor(g, 2.4f),
+                            want = n * (type == 0 ? float(int(one) / 2) : one);
+                check(d == want, std::string("18.ten_lua: ") + (type ? "bay an du" : "bo an nua") + " (" +
+                                     std::to_string(d) + " / " + std::to_string(want) + ")");
+            }
+        }
+        { // Tram min.
+            g._towers.clear();
+            g._enemies.clear();
+            g._bullets.clear();
+            foe(g, 0, 600);
+            const V p = g._enemies[0].getPosition();
+            g._enemies.clear();
+            g._money = 100000;
+            auto* t = put(g, "MineTower", p + V(0, 80));
+            bool within = true;
+            auto wait = [&](float s) {
+                for (int i = 0; i < int(s * 30); ++i) {
+                    t->update(sf::seconds(1 / 30.f), g._enemies, g._bullets);
+                    g.stepArms(1 / 30.f);
+                    within &= g.minesOf(t->getId()) <= t->getCurrentLevelData().count;
+                }
+            };
+            wait(60);
+            check(within && g.minesOf(t->getId()) == 3, "18.min: day thi dung o 3 qua cap 1");
+            g._mines.clear();
+            g.refillMines(); // nhu sau khi tai ban luu
+            check(g.minesOf(t->getId()) == 3, "18.min: rai lai khong vuot so qua");
+            g._selected = t;
+            g.sellSelected();
+            g.sellSelected();
+            run(g, .5f);
+            check(g._towers.empty() && g._mines.empty(), "18.min: ban tram thi min bien mat");
+        }
+        { // Loa vong.
+            g._towers.clear();
+            g._enemies.clear();
+            g._mines.clear();
+            foe(g, 0, 600);
+            const V p = g._enemies[0].getPosition();
+            put(g, "SpeakerTower", p + V(0, 60));
+            put(g, "SpeakerTower", p + V(60, 60));
+            run(g, 3);
+            g._enemies[0].setTravelled(600);
+            g._am = 100;
+            const V remote = g._enemies[0].getPosition() + V(600, 0);
+            g.castAt(cgame::BELL, remote);
+            const bool direct = g._enemies[0].isReversed();
+            const size_t queued = g._echoes.size();
+            size_t most = queued;
+            for (int i = 0; i < 120; ++i) {
+                g.stepArms(1 / 60.f);
+                most = std::max(most, g._echoes.size());
+            }
+            check(!direct && g._enemies[0].isReversed(), "18.loa: tieng vong go duoc quai ngoai vong chuong");
+            check(queued == 2 && most == 2 && g._echoes.empty(), "18.loa: moi loa vong dung mot lan");
+            auto gain = [&](bool speakers) {
+                if (!speakers) {
+                    g._towers.clear();
+                }
+                g._enemies.clear();
+                foe(g, 0, 600);
+                g._am = 0;
+                kill(g, 0);
+                return g._am;
+            };
+            const float with = gain(true), without = gain(false);
+            check(with > without && without > 0,
+                  "18.loa: ha quai gan loa them Am (" + std::to_string(with) + "/" + std::to_string(without) + ")");
+        }
+    }
+
+    // ------------------------------------------------------------ 19. du lieu
+    static void data() {
+        fresh();
+        check(mapDefs().size() == 10, "19.dung 10 map");
+        for (int m = 1; m <= 10; ++m) {
+            const std::string tag = " MAP_" + std::to_string(m);
+            cgame g;
+            load(g, m);
+            check(g._availableEnemyTypes.size() == 28, "19.28 loai quai" + tag);
+            const int waves = m <= 3 ? 8 : 10;
+            check(g.totalWavesForCurrentMap() == waves, "19.so dot" + tag);
+            // Kich ban ghi so quai goc; moi nhom thuong lech nhieu nhat 1 con, trum dung nhu ghi.
+            const auto& script = mapDef("MAP_" + std::to_string(m)).script;
+            bool valid = true, fits = true, boss = true;
+            for (unsigned seed : { 1u, 2u, 99u, 12345u, 777u }) {
+                g._rng.seed(seed);
+                for (int w = 1; w <= waves; ++w) {
+                    const auto q = g.makeWaveComposition(w);
+                    int b = 0;
+                    std::map<int, int> got;
+                    for (int t : q) {
+                        ++got[t];
+                        const bool ok = t >= 0 && t < 28;
+                        valid &= ok;
+                        b += ok && g._availableEnemyTypes[t].boss;
+                    }
+                    if (m >= 5) {
+                        fits &= got.size() == script[w - 1].size();
+                        for (auto& p : script[w - 1]) {
+                            fits &= std::abs(got[p.first] - p.second) <= (g._availableEnemyTypes[p.first].boss ? 0 : 1);
+                        }
+                    }
+                    boss &= b == (w == 10 ? 1 : 0);
+                }
+            }
+            check(valid, "19.loai trong dot hop le" + tag);
+            if (m >= 5) {
+                check(fits, "19.moi nhom quai lech kich ban nhieu nhat 1 con, trum dung so" + tag);
+            }
+            if (m >= 7) {
+                check(boss, "19.dung 1 trum o dot 10" + tag);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 20. luu tai map moi
+    static void newSaves() {
+        fresh();
+        for (int m = 7; m <= 10; ++m) {
+            const std::string tag = " MAP_" + std::to_string(m);
+            cgame g, k;
+            load(g, m);
+            g._money = 5000;
+            const auto cells = nearCells(g);
+            const auto order = cgame::towerOrder(m <= 8 ? 1 : 0);
+            for (int i = 0; i < 5; ++i) {
+                g.tryBuild(order[i], cells[i * 3]);
+            }
+            run(g, 3);
+            g._currentWave = 3;
+            g.requestNextWave();
+            run(g, 5);
+            foe(g, m <= 8 ? ::foe::TANK : ::foe::CRAB, 500);
+            foe(g, m <= 8 ? ::foe::DRONE : ::foe::LEECH, 300);
+            g._am = 37;
+            g._money = 1234;
+            g._lavaT = m == 10 ? 11.5f : 0;
+            const size_t towers = g._towers.size(), foes = g._enemies.size();
+            check(towers == 5 && foes >= 3 && g.saveGame(A), "20.luu giua tran" + tag);
+            load(k, m);
+            const bool ok = k.loadGame(A);
+            check(ok && k._towers.size() == towers && k._enemies.size() == foes && std::abs(k._am - 37) < .01f &&
+                      k._money == 1234 && k._currentWave == 4 && std::abs(k._lavaT - g._lavaT) < .01f,
+                  "20.tai giu so quai, tru, Am, vang, dot" + tag);
+            bool mines = true;
+            for (auto& t : k._towers) {
+                mines &= t->getTypeId() != "MineTower" || k.minesOf(t->getId()) <= t->getCurrentLevelData().count;
+            }
+            check(mines, "20.tai xong min khong qua so" + tag);
+            auto L = lines(read(A));
+            auto edited = [&](const std::string& key, const std::string& with) { // thay / xoa dong dau co khoa
+                auto v = L;
+                for (size_t i = 0; i < v.size(); ++i) {
+                    if (v[i].rfind(key + " ", 0) == 0) {
+                        if (with.empty()) {
+                            v.erase(v.begin() + i);
+                        }
+                        else {
+                            v[i] = with;
+                        }
+                        break;
+                    }
+                }
+                write(B, join(v));
+                load(k, m);
+                return k.loadGame(B);
+            };
+            check(edited("lava", "") && k._towers.size() == towers && k._enemies.size() == foes && k._lavaT == 0,
+                  "20.tep thieu dong lava van doc" + tag);
+            for (const char* bad : { "28", "999", "-1" }) {
+                check(edited("enemy", std::string("enemy ") + bad + " 10 100 100 1") && k._enemies.size() == foes - 1 &&
+                          k._towers.size() == towers,
+                      std::string("20.chi so quai la ") + bad + " bo dong do" + tag);
+            }
+            check(edited("tower", "tower LaserTower 1 210 210") && k._towers.size() == towers - 1 &&
+                      k._enemies.size() == foes,
+                  "20.ten tru la bo dong do" + tag);
+        }
+        auto from = [](const std::string& s) {
+            write(PR, s);
+            Progress p;
+            p.file = PR;
+            p.load();
+            return p;
+        };
+        Progress p = from("shards 5\nup 0 0 0 0 0 0 0 0\nreducefx 0\n");
+        check(p.shards == 5 && p.soundOn && p.musicOn && p.volume == 50, "20.progress cu: bat, bat, 50");
+        p = from("sound 0\nmusic 0\nvolume 30\n");
+        check(!p.soundOn && !p.musicOn && p.volume == 30, "20.doc am thanh da luu");
+        p = from("sound abc\nmusic\nvolume xyz\n");
+        check(p.soundOn && p.musicOn && p.volume == 50, "20.dong hong giu mac dinh");
+        p = from("sound 7\nvolume\n");
+        check(p.soundOn && p.volume == 50, "20.gia tri bat tat hong giu mac dinh");
+        check(from("volume -20\n").volume == 0 && from("volume 999\n").volume == 100, "20.volume kep 0-100");
+        p = from("crown MAP_10\ncrown MAP_11\ncrown rac\ncrown\ncrown MAP_100\n");
+        check(p.crowns == std::set<std::string>{ "MAP_10" }, "20.vuong mien: chi MAP_10");
+    }
 };
 
 // ---------------------------------------------------------------- 10. tien trinh
@@ -1267,7 +2109,9 @@ int main() {
         { "1", Harness::bell },     { "2", Harness::armour },  { "3", Harness::economy }, { "4", Harness::harmony },
         { "5", Harness::forge },    { "6", Harness::rewards }, { "7", Harness::hard },    { "8", Harness::endless },
         { "9", Harness::saveLoad }, { "10", progressFile },    { "11", board },           { "12", Harness::timing },
-        { "13", Harness::aim },     { "14", Harness::maps }
+        { "13", Harness::aim },     { "14", Harness::maps },
+        { "15", Harness::keys },    { "16", Harness::zones },  { "17", Harness::monsters },
+        { "18", Harness::arms },    { "19", Harness::data },   { "20", Harness::newSaves }
     };
     sf::Clock total;
     for (auto& s : all) {
