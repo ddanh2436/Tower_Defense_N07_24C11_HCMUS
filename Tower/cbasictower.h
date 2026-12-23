@@ -37,6 +37,7 @@ struct TowerLevelData {
     float slowK = 0.0f, slowT = 0.0f; // Bang: ti le lam cham, so giay
     int count = 0;                    // Set: so lan nhay; No: so quai xuyen
     float muzzleY = -30.0f;           // diem ban so voi tam o
+    float minRange = 0.0f;            // Coi: khong ban duoc gan hon khoang nay
 };
 
 struct Harness;
@@ -70,7 +71,7 @@ public:
 
     sf::Vector2f muzzle() const { return _position.toVector2f() + sf::Vector2f(0, _currentLevelData.muzzleY); }
 
-    virtual bool hitsAir() const { return _typeId != "CannonTower"; }
+    virtual bool hitsAir() const;
     // Public getters and setters
     const TowerLevelData& getCurrentLevelData() const { return _currentLevelData; }
     sf::Vector2f getPosition() const;
@@ -104,7 +105,12 @@ protected:
     virtual void fireBullet(std::vector<cbullet>& gameBullets, cenemy* target);
 
     void setAnimation(const TowerLevelData& levelData);
-    int findTarget(std::vector<cenemy>& enemies);
+    virtual int findTarget(std::vector<cenemy>& enemies);
+
+    virtual float cooldown() const { return _currentLevelData.fireRate; }
+
+    bool _airOnly = false;
+    bool _carry = false; // giu phan le cua nhip ban, de sung lien thanh ban deu o moi tan so man hinh
 
     // Member variables
     int _id;

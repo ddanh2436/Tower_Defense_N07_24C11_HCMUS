@@ -24,7 +24,7 @@ private:
     float _splashRadius;    // 0 for single target, > 0 for area damage.
 
 public:
-    enum Kind { ARROW, SHELL, ICE, BOLT };
+    enum Kind { ARROW, SHELL, ICE, BOLT, MISSILE };
 
     Kind kind = ARROW;
     sf::Vector2f origin, last, trail; // trail: diem cuoi da ve vet
@@ -49,6 +49,8 @@ public:
     sf::Vector2f getPosition() const;
     int getDamage() const;
     int getTargetId() const;
+    void setTarget(int id) { _targetId = id; }
+
     float getSplashRadius() const;
     sf::FloatRect getGlobalBounds() const;
     bool canCollide() const;

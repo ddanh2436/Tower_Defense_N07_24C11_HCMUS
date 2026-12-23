@@ -1,0 +1,17 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Chơi Hồi Chuông",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/Tower.exe",
+            "cwd": "${workspaceFolder}/Tower",
+            "preLaunchTask": "Build game",
+            "MIMode": "gdb",
+            "miDebuggerPath": "gdb.exe",
+            "environment": [{ "name": "_NO_DEBUG_HEAP", "value": "1" }],
+            "externalConsole": false
+        }
+    ]
+}

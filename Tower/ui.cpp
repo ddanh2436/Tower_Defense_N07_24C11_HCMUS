@@ -51,6 +51,9 @@ namespace ui {
                 bad.push_back("chu sat mep " + std::to_string(int(std::floor(m))) + "px: '" + l.s + "'" + box(l.r) +
                               box(b));
             }
+            if (l.cross) {
+                bad.push_back("chu vat qua mep khung: '" + l.s + "'" + box(l.r));
+            }
             if (l.size < 24) {
                 bad.push_back("chu nho hon 24: '" + l.s + "'");
             }
@@ -70,12 +73,17 @@ namespace ui {
         if (!audit.on || s.empty()) {
             return;
         }
-        Audit::Lab l{ s, r, {}, size, false };
+        Audit::Lab l{ s, r, {}, size, false, false };
         const sf::Vector2f c(r.left + r.width / 2, r.top + r.height / 2);
         for (auto& b : audit.boxes) {
             if (b.contains(c) && (!l.boxed || b.width * b.height <= l.box.width * l.box.height)) {
                 l.box = b;
                 l.boxed = true;
+                l.cross = false; // khung truoc no bi no de len
+            }
+            sf::FloatRect x;
+            if (!b.contains(c) && b.intersects(r, x) && x.width > 8 && x.height > 4) {
+                l.cross = true;
             }
         }
         audit.labs.push_back(l);
@@ -141,6 +149,7 @@ namespace ui {
         while (std::getline(lines, ln)) {
             std::stringstream ws(ln);
             std::string w, cur;
+            const size_t first = out.size();
             while (ws >> w) {
                 std::string n = cur.empty() ? w : cur + " " + w;
                 if (!cur.empty() && width(n, size) > maxW) {
@@ -150,6 +159,13 @@ namespace ui {
                 else {
                     cur = n;
                 }
+            }
+            // Khong de mot tu le o dong cuoi: keo them tu cuoi cua dong tren xuong.
+            if (const size_t p = out.empty() ? cur.npos : out.back().rfind(' ');
+                out.size() > first && p != cur.npos && cur.find(' ') == cur.npos &&
+                width(out.back().substr(p + 1) + " " + cur, size) <= maxW) {
+                cur = out.back().substr(p + 1) + " " + cur;
+                out.back().resize(p);
             }
             out.push_back(cur);
         }

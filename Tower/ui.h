@@ -41,6 +41,14 @@ enum Icon {
     I_ROOT,
     I_NOTE,
     I_CROWN,
+    I_TUNNEL,
+    I_JAM,
+    I_ECHO,
+    I_MINE,
+    I_GEAR,
+    I_HUM,
+    I_MUD,
+    I_LAVA,
     I_NONE = -1
 };
 
@@ -93,7 +101,7 @@ namespace ui {
             std::string s;
             sf::FloatRect r, box;
             int size;
-            bool boxed;
+            bool boxed, cross; // cross = nam vat qua mep mot khung da ve
         };
 
         std::vector<sf::FloatRect> boxes, hots;

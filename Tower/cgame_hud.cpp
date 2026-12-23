@@ -1,5 +1,6 @@
 // HUD trong tran. Ve kieu tuc thi: _hud giu cac vung chan click xuong ban do.
 #include "cgame.h"
+#include "mapdata.h"
 #include "SoundManager.h"
 #include <algorithm>
 #include <cmath>
@@ -10,10 +11,9 @@ static const char* AIMS[] = { "Đầu", "Cuối", "Khỏe", "Gần" };
 
 void cgame::enemyIcon(sf::RenderTarget& t, int type, float cx, float cy, float box) {
     const EnemyType& e = _availableEnemyTypes[type];
-    const bool big = e.frameSize.x > 48;
     const int f = e.frameSize.x;
     sprite(t, e.texturePaths.at(WALKING).at(SIDE), { 0, 0, f, f }, cx, cy,
-           big ? std::max(1.f, std::floor(box / 80)) : std::max(1.f, std::floor(box / 34)));
+           std::max(1.f, std::floor(box / (f > 64 ? 80 : f > 48 ? 50 : 34))));
 }
 
 // Cat sat vien sprite de icon quai o moi co khung deu to bang nhau.
@@ -47,8 +47,9 @@ void cgame::towerIcon(sf::RenderTarget& t, const std::string& id, int level, flo
     s.setPosition(std::round(cx), std::round(cy));
     s.setColor(c);
     t.draw(s);
-    if (id == "BallistaTower") {
-        sprite(t, "assets/new/bow" + std::to_string(level) + ".png", { 0, 0, 72, 72 }, cx + 4, cy - 10, scale, c, -20);
+    if (const char* head = towerInfo(id).head) {
+        sprite(t, head + std::to_string(level) + ".png", { 0, 0, 72, 72 }, cx + 4 * scale, cy + (8 + d.muzzleY) * scale,
+               scale, c, -20);
     }
 }
 
@@ -105,10 +106,13 @@ void cgame::renderHud(sf::RenderWindow& w) {
         hudBanner(w);
     }
     if (!_instructionsDismissed && _currentWave == 0) {
-        hudHelp(w);
+        mapDef(_currentMapId).rule ? hudBrief(w) : hudHelp(w);
     }
     if (!_eventChoices.empty()) {
         hudEvent(w);
+    }
+    else if (_instructionsDismissed) {
+        hudZone(w);
     }
     if (_denyT > 0) {
         hudDeny(w);
@@ -246,8 +250,11 @@ void cgame::hudWave(sf::RenderTarget& t) {
         if (e.kind == EnemyType::HEALER) {
             b.push_back(I_HEAL);
         }
-        if (e.kind == EnemyType::SPLITTER) {
+        if (e.kind == EnemyType::SPLITTER || e.kind == EnemyType::CARRIER) {
             b.push_back(I_BLAST);
+        }
+        if (e.kind == EnemyType::JAMMER) {
+            b.push_back(I_JAM);
         }
         if (e.bellProof) {
             b.push_back(I_MUTE);
@@ -271,7 +278,7 @@ void cgame::hudWave(sf::RenderTarget& t) {
 const cenemy* cgame::leadBoss() const {
     const cenemy* boss = nullptr;
     for (auto& e : _enemies) {
-        if (e.isAlive() && (e.getTypeIndex() == 13 || e.getTypeIndex() == 7) &&
+        if (e.isAlive() && _availableEnemyTypes[e.getTypeIndex()].boss &&
             (!boss || e.travelled() > boss->travelled())) {
             boss = &e;
         }
@@ -297,26 +304,32 @@ void cgame::hudSpells(sf::RenderTarget& t) {
     };
 
     static const Sk S[] = {
-        { BELL, I_BELL, "Q", "Hồi Chuông", "Quái trong vòng quay đầu đi ngược 3 giây. Tốn 100 Âm." },
-        { HUM, I_FF, "W", "Ngân Dài", "Trụ trong vòng bắn nhanh hơn 40% trong 6 giây, gỡ tê liệt. Tốn 60 Âm." },
-        { FIRE, I_METEOR, "R", "Mưa Lửa", "Sao băng rơi xuống một vùng, bỏ qua mọi giáp." }
+        { BELL, I_BELL, "Q", "Hồi Chuông", "Bấm là gõ ngay. Quái trong vòng quay đầu đi ngược 3 giây. Tốn 100 Âm." },
+        { HUM, I_HUM, "W", "Ngân Dài", "Trụ trong vòng bắn nhanh hơn 40% trong 6 giây, gỡ tê liệt. Tốn 60 Âm." },
+        { FIRE, I_METEOR, "R", "Mưa Lửa", "Sao băng rơi ngay xuống chỗ đông quái nhất, bỏ qua mọi giáp." }
     };
     int tip = -1;
     for (int i = 0; i < 3; ++i) {
-        const F r(34 + i * 110.f, 946, 100, 100);
-        const bool on = castReady(S[i].c), hov = r.contains(_in.m);
+        const float shake = _castShake[S[i].c] > 0 ? std::sin(_castShake[S[i].c] * 60) * 6 : 0;
+        const float glow = _castGlow[S[i].c];
+        const F r(SPELL[i].left + shake, SPELL[i].top, SPELL[i].width, SPELL[i].height);
+        const bool on = castReady(S[i].c), hov = SPELL[i].contains(_in.m), pulse = on && std::fmod(_time, 1.2f) < .6f;
         if (hov) {
             tip = i;
         }
         ui::hot(r);
         panel(t, r,
-              _cast == S[i].c ? C(96, 72, 30)
-              : on            ? NAVY2
-                              : C(34, 36, 56),
-              _cast == S[i].c ? YELLOW
-              : hov           ? CREAM
-              : on            ? GOLD
-                              : C(74, 78, 100));
+              shake != 0  ? C(94, 30, 40)
+              : glow > 0  ? C(150, 112, 44)
+              : on && hov ? C(96, 72, 30)
+              : on        ? NAVY2
+                          : C(34, 36, 56),
+              shake != 0 ? RED
+              : glow > 0 ? WHITE
+              : hov      ? CREAM
+              : pulse    ? YELLOW
+              : on       ? GOLD
+                         : C(74, 78, 100));
         icon(t, S[i].ic, r.left + 54, r.top + 52, 3, on ? C::White : C(110, 112, 130));
         const float k = S[i].c == FIRE ? _fireCd / std::max(1.f, 25.f - progress().val(UP_FIRE)) : 0;
         if (k > 0) {
@@ -326,19 +339,20 @@ void cgame::hudSpells(sf::RenderTarget& t) {
         }
         text(t, S[i].key, r.left + 18, r.top + 28, 32, YELLOW);
         if (hov && _in.click) {
-            armCast(S[i].c);
+            quickCast(S[i].c, false);
         }
     }
     if (tip >= 0) {
-        panel(t, { 16, 732, 470, 146 });
-        text(t, S[tip].name, 40, 772, 40, YELLOW);
-        para(t, S[tip].tip, 40, 798, 30, 424, CREAM);
+        const float h = 84 + 32.f * wrap(S[tip].tip, 30, 424).size(), y = 878 - h;
+        panel(t, { 16, y, 470, h });
+        text(t, S[tip].name, 40, y + 40, 40, YELLOW);
+        para(t, S[tip].tip, 40, y + 66, 30, 424, CREAM);
     }
 }
 
 // Giua duoi: 5 o tru, chu thich khi re chuot, chu giai mui ten khi dang dat.
 void cgame::hudTowerBar(sf::RenderTarget& t) {
-    const auto& O = towerOrder();
+    const auto O = towerOrder(_kit);
     const float W = 5 * 116 + 28, x0 = 960 - W / 2;
     hudPanel(t, { x0, 908, W, 156 });
     int ht = -1;
@@ -375,20 +389,18 @@ void cgame::hudTowerBar(sf::RenderTarget& t) {
         }
     }
     if (ht >= 0) {
-        static const char* ROLE[] = { "Rẻ, nhanh, tầm xa, bắn từng con.", "Nổ lan cả đám. Không bắn được quái bay.",
-                                      "Làm chậm 35% và gây lan băng nhỏ.", "Sét nhảy qua 4 quái, chỉ gặp nửa giáp.",
-                                      "Mũi nỏ xuyên 3 quái thẳng hàng, tầm rất xa." };
         const auto& d = _towerBlueprints.at(O[ht])[0];
         const F r(x0, 650, W, 246);
         panel(t, r);
         text(t, towerName(O[ht]), r.left + 28, r.top + 44, 48, YELLOW);
-        para(t, ROLE[ht], r.left + 28, r.top + 74, 32, W - 56, CREAM);
+        para(t, towerInfo(O[ht]).role, r.left + 28, r.top + 74, 32, W - 56, CREAM);
         char b[64];
         std::snprintf(b, sizeof b, "%.2fs", d.fireRate);
-        const std::string v[] = { std::to_string(d.damage), std::to_string(int(d.range)), b };
-        const char* n[] = { "Sát thương", "Tầm", "Nhịp bắn" };
-        const int ic[] = { I_DAGGER, I_TARGET, I_CLOCK };
-        for (int k = 0; k < 3; ++k) {
+        const bool horn = O[ht] == "SpeakerTower", mine = O[ht] == "MineTower";
+        const std::string v[] = { horn ? "+1 mỗi con" : std::to_string(d.damage), std::to_string(int(d.range)), b };
+        const char* n[] = { horn ? "Thêm Âm" : "Sát thương", horn ? "Tầm vọng" : "Tầm", mine ? "Nhịp rải" : "Nhịp bắn" };
+        const int ic[] = { horn ? I_ECHO : I_DAGGER, I_TARGET, I_CLOCK };
+        for (int k = 0; k < (horn ? 2 : 3); ++k) {
             const float x = r.left + 28 + k * 196;
             icon(t, ic[k], x + 18, r.top + 176, 1.5f);
             text(t, n[k], x + 44, r.top + 160, 26, DIM);
@@ -482,16 +494,35 @@ void cgame::hudTower(sf::RenderTarget& t) {
         return std::string(b);
     };
     const int hp = int((q.harm - 1) * 100 + .5f);
-    row(0, I_DAGGER, "Sát thương", std::to_string(q.damage()), n ? std::to_string(int(n->damage * q.harm + .5f)) : "");
-    row(1, I_TARGET, "Tầm", std::to_string(int(q.range())), n ? std::to_string(int(n->range * q.rangeK)) : "");
-    row(2, I_CLOCK, "Nhịp bắn", f1(d.fireRate), n ? f1(n->fireRate) : "");
-    if (d.slowK > 0) {
+    const std::string id = q.getTypeId();
+    const bool horn = id == "SpeakerTower", mine = id == "MineTower";
+    row(1, I_TARGET, horn ? "Tầm vọng" : mine ? "Tầm rải" : "Tầm", std::to_string(int(q.range())),
+        n ? std::to_string(int(n->range * q.rangeK)) : "");
+    if (horn) {
+        row(0, I_ECHO, "Vọng chuông", "quay đầu 3s", "");
+        row(2, I_BELL, "Âm khi hạ quái", "+" + std::to_string(q.getLevel()), n ? "+" + std::to_string(n->level) : "");
+    }
+    else {
+        row(0, I_DAGGER, "Sát thương", std::to_string(q.damage()),
+            n ? std::to_string(int(n->damage * q.harm + .5f)) : "");
+        row(2, I_CLOCK, id == "GatlingTower" ? "Nhịp nóng" : mine ? "Nhịp rải" : "Nhịp bắn", f1(d.fireRate),
+            n ? f1(n->fireRate) : "");
+    }
+    if (horn) {
+        row(3, I_JAM, "Xe Phá Sóng", "vẫn chặn được", "", DIM);
+    }
+    else if (d.slowK > 0) {
         row(3, I_SNOW, "Làm chậm", std::to_string(int(d.slowK * 100 + .5f)) + "%",
             n ? std::to_string(int(n->slowK * 100 + .5f)) + "%" : "");
     }
     else if (d.count) {
-        const bool z = q.getTypeId() == "TeslaTower";
-        row(3, z ? I_BOLT : I_PIERCE, z ? "Số lần nhảy" : "Xuyên", std::to_string(d.count),
+        const bool z = id == "TeslaTower", s = id == "SamTower";
+        row(3, z ? I_BOLT : s ? I_WING : mine ? I_MINE : I_PIERCE,
+            z      ? "Số lần nhảy"
+            : s    ? "Tên lửa mỗi loạt"
+            : mine ? "Số mìn trên đường"
+                   : "Xuyên",
+            std::to_string(d.count),
             n ? std::to_string(n->count) : "");
     }
     else if (d.splashRadius > 0) {
@@ -501,8 +532,14 @@ void cgame::hudTower(sf::RenderTarget& t) {
         row(3, I_DAGGER, "Đánh lưng", "+" + std::to_string(progress().val(UP_BACK)) + "%", "");
     }
     row(4, I_NOTE, "Hòa âm", hp ? "+" + std::to_string(hp) + "%" : "chưa có", "", hp ? C(150, 240, 200) : DIM);
-    text(t, "Nhắm con nào trước", x + 28, y + 290, 28, DIM);
-    for (int i = 0; i < 4; ++i) {
+    const bool passive = towerInfo(id).passive;
+    if (passive) { // khong nham ban nen khong co nut chon muc tieu
+        para(t, towerInfo(id).role, x + 28, y + 280, 30, W - 56, CREAM);
+    }
+    else {
+        text(t, "Nhắm con nào trước", x + 28, y + 290, 28, DIM);
+    }
+    for (int i = 0; i < (passive ? 0 : 4); ++i) {
         if (button(t, _in, { x + 20 + i * 106.f, y + 308, 102, 70 }, AIMS[i], I_NONE, NORMAL, true, q.aim == i, 34)) {
             q.aim = i;
             SoundManager::playSoundEffect("assets/menu_click.ogg");
@@ -612,7 +649,7 @@ void cgame::hudHelp(sf::RenderTarget& t) {
           "Nhiều quái chỉ có giáp phía trước. Khi rê trụ, mũi tên vàng là đoạn đường bắn trúng lưng." },
         { I_BELL, "Hồi Chuông (Q)",
           "Hạ quái để tích Âm. Đủ 100 thì gõ chuông: quái quay đầu, phơi lưng ra cho trụ phía trước." },
-        { I_FF, "Nhịp trận", "N gọi đợt sớm để lấy vàng. Space đổi tốc độ. R gọi Mưa Lửa. W cho trụ bắn nhanh." }
+        { I_FF, "Nhịp trận", "Q, W, R bấm là dùng ngay: R gọi Mưa Lửa, W cho trụ bắn nhanh. N gọi đợt sớm lấy vàng, Space đổi tốc độ." }
     };
     for (int i = 0; i < 4; ++i) {
         const float y = 306 + i * 112;
@@ -628,5 +665,54 @@ void cgame::hudHelp(sf::RenderTarget& t) {
     }
     if (std::fmod(_time, 1.2f) < .8f) {
         text(t, "Bấm chuột để đóng", 960, 786, 36, GREEN, M);
+    }
+}
+
+// The mo man cua map co luat rieng: luat, bo tru cua man va cach dung ky nang.
+void cgame::hudBrief(sf::RenderTarget& t) {
+    const MapDef& m = mapDef(_currentMapId);
+    ui::modal();
+    rect(t, { 0, 0, 1920, 1080 }, C(8, 10, 30, 130));
+    // Bo tru moi thi gioi thieu tru; bo tru cu thi gioi thieu quai la cua man, hinh to nen the cao hon.
+    const bool arms = m.kit == KIT_ARMS;
+    const float up = arms ? 0.f : 20.f, tall = arms ? 0.f : 46.f, down = arms ? 0.f : 14.f;
+    const F r(300, 176 - up, 1320, 712 + up + down);
+    panel(t, r, C(24, 28, 58, 248));
+    text(t, m.rule, 960, 232 - up, 72, YELLOW, M);
+    panel(t, { 340, 284 - up, 100, 100 }, INK, GOLD);
+    icon(t, m.ruleIcon, 390, 334 - up, 3);
+    para(t, m.ruleTip, 468, 296 - up, 36, 1110, CREAM);
+    text(t, arms ? "Bộ trụ của màn này: khí tài" : "Quái chỉ có ở đây", 340, 424 - up, 32, DIM);
+    const auto O = towerOrder(m.kit);
+    std::vector<int> Q;
+    unlockMapEnemies(_currentMapId, Q);
+    Q.erase(Q.begin(), std::find_if(Q.begin(), Q.end(), [](int i) { return i >= foe::TROOPER; }));
+    const int n = int(arms ? O.size() : Q.size());
+    const float cw = std::min(300.f, (1240 - (n - 1) * 10.f) / n), x0 = 960 - (n * (cw + 10) - 10) / 2;
+    for (int i = 0; i < n; ++i) {
+        const F c(x0 + i * (cw + 10), 450 - up, cw, 300 + tall);
+        panel(t, c, NAVY2, C(108, 129, 161));
+        const float cx = c.left + cw / 2;
+        if (arms) {
+            towerIcon(t, O[i], 1, cx, c.top + 66, 1.3f);
+            text(t, std::to_string(i + 1), c.left + 18, c.top + 28, 32, YELLOW);
+        }
+        else {
+            const EnemyType& e = _availableEnemyTypes[Q[i]];
+            const std::string& p = e.texturePaths.at(WALKING).at(SIDE);
+            sprite(t, p, tight(p, e.frameSize.x), cx, c.top + 88, e.frameSize.x > 64 ? 2.f : 4.f);
+        }
+        text(t, arms ? towerName(O[i]) : _availableEnemyTypes[Q[i]].name.c_str(), cx, c.top + 134 + tall, 36, YELLOW, M);
+        para(t, arms ? towerInfo(O[i]).role : _availableEnemyTypes[Q[i]].tip.c_str(), cx, c.top + 162 + tall, 26, cw - 28,
+             CREAM, M);
+    }
+    icon(t, I_BELL, 364, 790 + down, 1.5f);
+    text(t, "Q, W, R bấm là dùng ngay: tại con trỏ, hoặc tự tìm chỗ đông nhất.", 394, 790 + down, 34, CREAM);
+    if (_mode == HARD) {
+        icon(t, I_CROWN, 364, 832 + down, 1.5f);
+        text(t, "Thử thách: quái trâu hơn, tối đa 5 mạng.", 394, 832 + down, 32, YELLOW);
+    }
+    if (std::fmod(_time, 1.2f) < .8f) {
+        text(t, "Bấm chuột để đóng", 1580, (_mode == HARD ? 832 : 844) + down, 36, GREEN, R);
     }
 }

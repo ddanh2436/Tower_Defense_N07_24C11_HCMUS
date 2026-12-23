@@ -148,6 +148,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="carchertower.cpp" />
+    <ClCompile Include="arms.cpp" />
     <ClCompile Include="cbasictower.cpp" />
     <ClCompile Include="cbullet.cpp" />
     <ClCompile Include="ccannontower.cpp" />
@@ -164,13 +165,16 @@
     <ClCompile Include="cnewtowers.cpp" />
     <ClCompile Include="fx.cpp" />
     <ClCompile Include="gamedata.cpp" />
+    <ClCompile Include="mapdata.cpp" />
     <ClCompile Include="meta.cpp" />
     <ClCompile Include="screens.cpp" />
     <ClCompile Include="ui.cpp" />
+    <ClCompile Include="wild.cpp" />
     <ClCompile Include="SoundManager.cpp" />
     <ClCompile Include="TextureManager.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="armstowers.h" />
     <ClInclude Include="cbasictower.h" />
     <ClInclude Include="cbullet.h" />
     <ClInclude Include="ccannontower.h" />
@@ -186,6 +190,8 @@
     <ClInclude Include="app.h" />
     <ClInclude Include="cnewtowers.h" />
     <ClInclude Include="fx.h" />
+    <ClInclude Include="gamedata.h" />
+    <ClInclude Include="mapdata.h" />
     <ClInclude Include="meta.h" />
     <ClInclude Include="screens.h" />
     <ClInclude Include="ui.h" />

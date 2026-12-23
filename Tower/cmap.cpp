@@ -166,6 +166,25 @@ void cmap::loadMapFromTxtFile(const std::string& filePath, const std::string& ma
                     ss >> p.y >> p.x;
                     _waypoints.push_back(p);
                 }
+                else if (k == "airpoint") {
+                    float r = 0, cc = 0;
+                    ss >> r >> cc;
+                    _airPath.push_back(getPixelPosition(r, cc, PositionContext::TowerPlacement));
+                }
+                else if (k == "zone") {
+                    static const char* const KIND[ZONE_KINDS] = { "tunnel", "mud", "lava" };
+                    Zone z;
+                    ss >> h >> z.r.left >> z.r.top >> z.r.width >> z.r.height;
+                    z.kind = int(std::find(KIND, KIND + ZONE_KINDS, h) - KIND);
+                    if (ss && z.kind < ZONE_KINDS) {
+                        zones.push_back(z);
+                    }
+                }
+                else if (k == "top") {
+                    Top q;
+                    ss >> q.png >> q.p.x >> q.p.y >> q.y;
+                    tops.push_back(q);
+                }
                 else if (k == "light") {
                     Lamp0 l;
                     ss >> l.p.x >> l.p.y >> l.r >> h;

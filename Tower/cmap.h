@@ -197,7 +197,7 @@ private:
     sf::Texture& _decor17_Texture = TextureManager::getTexture("assets/Decor17.png");
     sf::Texture& _mainCharacterHouse_Texture = TextureManager::getTexture("assets/MainCharacter_House.png");
 
-    std::vector<cpoint> _enemyPath;
+    std::vector<cpoint> _enemyPath, _airPath;
     // One flag per tile, filled in once after the decorations are loaded.
     // isDecorated used to walk eighteen decoration vectors on every call, and
     // isBuildable calls it for every tile of the map each frame.
@@ -296,7 +296,41 @@ public:
     bool night = false;
     sf::Color ambient = sf::Color::White, fog = sf::Color::Transparent;
     sf::Color soil = sf::Color::Transparent; // mau quang dat duoi chan tru; trong suot = giu dat cam cua sprite
-    std::string weather;                     // "rain", "leaves", "snow"; chu khac hoac thieu = troi quang
+    std::string weather; // "rain", "leaves", "snow", "dust"; chu khac hoac thieu = troi quang
+
+    // Doan duong dac biet (dong "zone tunnel|mud|lava <x> <y> <rong> <cao>", px); luat o wild.cpp.
+    enum ZoneKind { TUNNEL, MUD, LAVA, ZONE_KINDS };
+
+    struct Zone {
+        int kind;
+        sf::FloatRect r;
+    };
+
+    // Mang canh che len quai (dong "top <anh> <x> <y> <day>"): xep chung do sau voi quai va tru theo y = day.
+    struct Top {
+        std::string png;
+        sf::Vector2f p;
+        float y;
+    };
+
+    std::vector<Zone> zones;
+    std::vector<Top> tops;
+
+    // Loai vung tai p, -1 neu la duong thuong.
+    int zoneAt(sf::Vector2f p) const {
+        for (auto& z : zones) {
+            if (z.r.contains(p)) {
+                return z.kind;
+            }
+        }
+        return -1;
+    }
+
+    // Tuyen cua quai bay (dong "airpoint"); map khong khai thi bay theo duong bo.
+    bool hasAirPath() const { return !_airPath.empty(); }
+
+    const std::vector<cpoint>& getAirPath() const { return _airPath.empty() ? getEnemyPath() : _airPath; }
+
     int branch = -1, forceBranch = -1; // nhanh re cua MAP_4, luu vao tep save
     TileType getTileType(int row, int col) const;
     bool isBuildable(int row, int col) const;

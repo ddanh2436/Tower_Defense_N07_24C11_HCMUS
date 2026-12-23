@@ -59,6 +59,7 @@ static GameState runGame(sf::RenderWindow& window, cgame& game, Leaderboard& lea
     }
     bool closing = false;
     while (window.isOpen()) {
+        window.setKeyRepeatEnabled(false); // giu phim Q khong go chuong lien tay; scr::run bat lai cho o nhap ten
         const sf::Time dt = clock.restart();
         sf::Event e;
         SoundManager::update();

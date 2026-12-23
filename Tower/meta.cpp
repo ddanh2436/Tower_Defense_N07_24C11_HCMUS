@@ -1,4 +1,6 @@
 #include "meta.h"
+#include "mapdata.h"
+#include "SoundManager.h"
 #include "ui.h"
 #include <algorithm>
 #include <filesystem>
@@ -70,7 +72,7 @@ void Progress::load() {
         }
         else if (k == "crown") {
             std::string m;
-            if (s >> m && m.size() == 5 && m.compare(0, 4, "MAP_") == 0 && m[4] >= '1' && m[4] <= '6') {
+            if (s >> m && mapIndex(m) >= 0) {
                 crowns.insert(m);
             }
         }
@@ -80,10 +82,34 @@ void Progress::load() {
                 seen.insert(v);
             }
         }
-        else if (k == "reducefx") {
-            s >> reduceFx;
+        else if (k == "reducefx" || k == "sound" || k == "music") {
+            if (bool v; s >> v) { // dong hong thi giu mac dinh
+                (k == "sound" ? soundOn : k == "music" ? musicOn : reduceFx) = v;
+            }
+        }
+        else if (k == "volume") {
+            if (int v; s >> v) {
+                volume = std::max(0, std::min(100, v));
+            }
         }
     }
+}
+
+void Progress::keepSound() {
+    soundOn = SoundManager::getGlobalSoundState();
+    musicOn = SoundManager::getGameMusicState();
+    volume = int(SoundManager::getMasterVolumeSetting());
+    save();
+}
+
+void Progress::applySound() const {
+    if (SoundManager::getGlobalSoundState() != soundOn) {
+        SoundManager::toggleGlobalSound();
+    }
+    if (SoundManager::getGameMusicState() != musicOn) {
+        SoundManager::toggleGameMusic();
+    }
+    SoundManager::adjustMasterVolume(volume - SoundManager::getMasterVolumeSetting());
 }
 
 bool replaceFile(const std::string& tmp, const std::string& file, bool written) {
@@ -122,7 +148,8 @@ void Progress::save() const {
     for (int v : seen) {
         f << ' ' << v;
     }
-    f << "\nreducefx " << reduceFx << '\n';
+    f << "\nreducefx " << reduceFx << "\nsound " << soundOn << "\nmusic " << musicOn << "\nvolume " << volume
+      << '\n';
     f.close();
     replaceFile(tmp, file, bool(f));
 }

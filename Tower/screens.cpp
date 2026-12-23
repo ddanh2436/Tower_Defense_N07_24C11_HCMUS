@@ -1,5 +1,6 @@
 #include "screens.h"
 #include "cgame.h"
+#include "mapdata.h"
 #include "GameView.h"
 #include "Leaderboard.h"
 #include "SoundManager.h"
@@ -66,7 +67,7 @@ int scr::menu(RT& t, const In& in, const std::string& save) {
                      { "Lò Đúc", I_ANVIL, GameState::ShowingShop },
                      { "Sổ Quái", I_BOOK, GameState::ShowingBook },
                      { "Bảng xếp hạng", I_STAR, GameState::ShowingLeaderboard },
-                     { "Cài đặt", I_TARGET, GameState::SettingsScreen },
+                     { "Cài đặt", I_GEAR, GameState::SettingsScreen },
                      { "Giới thiệu", I_HEART, GameState::ShowingAboutUs },
                      { "Thoát", I_NONE, GameState::Exiting } };
     nav(in, cur, 8);
@@ -191,43 +192,91 @@ int scr::askName(RT& t, const In& in, sf::String& name, long score) {
                : 0;
 }
 
+static const char* const PAGE_NAME[] = { "Vương Quốc", "Ngoài Biên Ải" }; // theo MapDef::page
+
 int scr::maps(RT& t, const In& in, const std::vector<MapInfo>& m, const cgame& g, MapSel& s) {
-    // Vi tri tam vung tren anh ban do.
-    static const sf::Vector2f P[] = { { 232, 300 }, { 336, 520 }, { 214, 860 },
-                                      { 900, 760 }, { 700, 420 }, { 1130, 230 } };
-    const int n = std::min<int>(6, m.size());
+    const int n = (int)m.size();
+    s.cur = std::max(0, std::min(n - 1, s.cur));
+    const int page = mapDef(m[s.cur].id).page;
+    int pages = 1;
+    int got[2] = {}, all[2] = {}; // sao tung trang
+    for (auto& q : m) {
+        const int k = mapDef(q.id).page;
+        pages = std::max(pages, k + 1);
+        got[k] += progress().stars.count(q.id) ? progress().stars.at(q.id) : 0;
+        all[k] += 3;
+    }
     Progress& pr = progress();
-    backdrop(t, "assets/mapSelectingScreen.png", C::White);
+    backdrop(t, page ? "assets/new/bg_outpost.png" : "assets/mapSelectingScreen.png", page ? C(120, 104, 120) : C::White);
     panel(t, { 24, 20, 760, 100 });
     icon(t, I_BELL, 88, 68, 3);
-    text(t, "Chọn vùng đất", 132, 68, 64, YELLOW);
-    for (int i = 0; i + 1 < n; ++i) {
-        const sf::Vector2f d = P[i + 1] - P[i];
+    text(t, PAGE_NAME[page], 132, 68, 64, YELLOW);
+    for (int i = 0; !page && i + 1 < n && !mapDef(m[i + 1].id).page; ++i) {
+        const sf::Vector2f at = mapDef(m[i].id).pin, d = mapDef(m[i + 1].id).pin - at;
         const int k = int(std::hypot(d.x, d.y) / 26);
         for (int j = 2; j < k - 1; ++j) {
-            const sf::Vector2f q = P[i] + d * (float(j) / k) + sf::Vector2f(0, std::sin(3.14f * j / k) * 26);
+            const sf::Vector2f q = at + d * (float(j) / k) + sf::Vector2f(0, std::sin(3.14f * j / k) * 26);
             rect(t, { std::round(q.x) - 5, std::round(q.y) - 5, 10, 10 }, C(70, 36, 30));
             rect(t, { std::round(q.x) - 3, std::round(q.y) - 3, 6, 6 }, C(201, 65, 60));
         }
     }
     for (int i = 0; i < n; ++i) {
-        const F r(P[i].x - 46, P[i].y - 46, 92, 92);
+        const MapDef& md = mapDef(m[i].id);
+        if (md.page || page) {
+            continue;
+        }
+        const sf::Vector2f at = md.pin;
+        const F r(at.x - 46, at.y - 46, 92, 92);
         const bool hov = r.contains(in.m), sel = s.cur == i;
         if (hov && in.click) {
             s.cur = i;
         }
         hot(r);
         panel(t, r, sel ? C(150, 48, 52) : hov ? C(80, 58, 80) : NAVY, sel || hov ? YELLOW : GOLD);
-        text(t, std::to_string(i + 1), P[i].x, P[i].y - 2, 64, WHITE, M);
+        text(t, std::to_string(i + 1), at.x, at.y - 2, 64, WHITE, M);
         const int st = pr.stars.count(m[i].id) ? pr.stars.at(m[i].id) : 0;
         const float w = ui::width(m[i].name, 36) + 36;
-        rect(t, { P[i].x - w / 2, P[i].y + 47, w, 51 }, C(24, 28, 58, 225));
-        text(t, m[i].name, P[i].x, P[i].y + 74, 36, sel ? YELLOW : CREAM, M);
+        rect(t, { at.x - w / 2, at.y + 47, w, 51 }, C(24, 28, 58, 225));
+        text(t, m[i].name, at.x, at.y + 74, 36, sel ? YELLOW : CREAM, M);
         for (int k = 0; k < 3; ++k) {
-            icon(t, k < st ? I_STAR : I_STAR0, P[i].x + (k - 1) * 34, P[i].y - 66, 1.4f);
+            icon(t, k < st ? I_STAR : I_STAR0, at.x + (k - 1) * 34, at.y - 66, 1.4f);
         }
         if (pr.crowns.count(m[i].id)) {
-            icon(t, I_CROWN, P[i].x, P[i].y - 104, 2);
+            icon(t, I_CROWN, at.x, at.y - 104, 2);
+        }
+    }
+    if (page) { // cac trang sau: the lon co anh, luat rieng va ten
+        int slot = 0;
+        for (int i = 0; i < n; ++i) {
+            const MapDef& md = mapDef(m[i].id);
+            if (md.page != page) {
+                continue;
+            }
+            const F r(48 + (slot % 2) * 652.f, 152 + (slot / 2) * 408.f, 628, 384);
+            ++slot;
+            const bool hov = r.contains(in.m), sel = s.cur == i;
+            if (hov && in.click) {
+                s.cur = i;
+            }
+            hot(r);
+            panel(t, r, sel ? C(96, 50, 66) : hov ? C(56, 66, 116) : NAVY, sel || hov ? YELLOW : GOLD);
+            rect(t, { r.left + 18, r.top + 18, 592, 240 }, INK);
+            sf::Sprite th(tex(md.thumb), { 12, 48, 296, 120 });
+            th.setScale(2, 2);
+            th.setPosition(r.left + 18, r.top + 18);
+            t.draw(th);
+            text(t, std::to_string(i + 1) + ". " + m[i].name, r.left + 26, r.top + 290, 48, sel ? YELLOW : CREAM);
+            const int st = pr.stars.count(m[i].id) ? pr.stars.at(m[i].id) : 0;
+            for (int k = 0; k < 3; ++k) {
+                icon(t, k < st ? I_STAR : I_STAR0, r.left + 480 + k * 46, r.top + 288, 2);
+            }
+            if (pr.crowns.count(m[i].id)) {
+                icon(t, I_CROWN, r.left + 428, r.top + 288, 2);
+            }
+            if (md.rule) {
+                icon(t, md.ruleIcon, r.left + 44, r.top + 341, 1.5f);
+                text(t, md.rule, r.left + 74, r.top + 340, 34, CREAM);
+            }
         }
     }
     if (key(in, sf::Keyboard::Right) || key(in, sf::Keyboard::Down)) {
@@ -246,9 +295,8 @@ int scr::maps(RT& t, const In& in, const std::vector<MapInfo>& m, const cgame& g
     panel(t, p, C(24, 28, 58, 244));
     const float x = p.left + 24, W = p.width - 48;
     panel(t, { x, 44, W, 246 }, INK);
-    static const char* TH[] = { "assets/new/thumb_map1.png", "assets/new/thumb_map2.png", "assets/new/thumb_map3.png",
-                                "assets/new/thumb_map4.png", "assets/new/thumb_mist.png", "assets/new/thumb_snow.png" };
-    sprite(t, TH[s.cur], { 0, 42, 230, 116 }, x + W / 2, 166, 2);
+    const MapDef& def = mapDef(mi.id);
+    sprite(t, def.thumb, { 0, 42, 230, 116 }, x + W / 2, 166, 2);
     text(t, mi.name, x, 330, 60, YELLOW);
     const int st = pr.stars.count(mi.id) ? pr.stars.at(mi.id) : 0;
     for (int k = 0; k < 3; ++k) {
@@ -257,24 +305,23 @@ int scr::maps(RT& t, const In& in, const std::vector<MapInfo>& m, const cgame& g
     if (pr.crowns.count(mi.id)) {
         icon(t, I_CROWN, x + W - 160, 328, 2);
     }
-    static const char* D[] = { "Ngoại ô yên ả, đường gấp khúc ngắn. Hợp để học cách bắn vào lưng.",
-                               "Phố lên đèn lúc hoàng hôn, đường dài nhất chiến dịch. Lính Khiên lần đầu xuất hiện.",
-                               "Mưa trên ruộng bậc thang, đường bùn đổ dốc. Coi chừng Ốc Thạch.",
-                               "Vườn dinh thự đêm trăng. Hai nhánh đường, mũi tên báo trước nhánh của đợt kế.",
-                               "Rừng thu trong sương đêm. Dơi Nến bay thẳng qua đầu Pháo.",
-                               "Đường tự cắt nhau trong tuyết. Gõ chuông đúng chỗ thì trúng cả hai lần." };
-    para(t, D[s.cur], x, 368, 32, W, CREAM);
+    para(t, def.desc, x, 368, 32, W, CREAM);
     text(t, "Quái ở đây", x, 492, 30, DIM);
     std::vector<int> es;
     cgame::unlockMapEnemies(mi.id, es);
-    for (size_t i = 0; i < es.size() && i < 10; ++i) {
+    const int row = es.size() > 10 ? 6 : 5; // hai hang
+    const float cw = W / row;
+    for (size_t i = 0; i < es.size() && i < size_t(row) * 2; ++i) {
         const auto& e = g.enemyTypes()[es[i]];
         const bool seen = pr.seen.count(es[i]);
-        const float cx = x + 46 + (i % 5) * 96, cy = 544 + (i / 5) * 84;
-        rect(t, { cx - 42, cy - 38, 84, 76 }, NAVY2);
-        const bool big = e.frameSize.x > 48;
-        sprite(t, e.texturePaths.at(WALKING).at(SIDE), big ? sf::IntRect(8, 6, 80, 72) : sf::IntRect(0, 0, 48, 48), cx,
-               cy, big ? 1 : 2, seen ? C::White : C(10, 12, 32));
+        const float cx = x + cw * (i % row + .5f), cy = 544 + (i / row) * 84;
+        rect(t, { cx - cw / 2 + 4, cy - 38, cw - 8, 76 }, NAVY2);
+        const int f = e.frameSize.x;
+        sprite(t, e.texturePaths.at(WALKING).at(SIDE),
+               f > 64   ? sf::IntRect(8, 6, 80, 72)
+               : f > 48 ? sf::IntRect(0, 0, 64, 64)
+                        : sf::IntRect(0, 0, 48, 48),
+               cx, cy, f > 64 ? (row > 5 ? .8f : 1.f) : f > 48 ? (row > 5 ? 1.f : 1.25f) : row > 5 ? 1.5f : 2.f, seen ? C::White : C(10, 12, 32));
     }
     text(t, "Chế độ", x, 694, 30, DIM);
     if (button(t, in, { x, 712, W / 2 - 6, 70 }, MODE_NAME[CAMPAIGN], I_NONE, NORMAL, true, s.mode == CAMPAIGN, 36)) {
@@ -309,6 +356,14 @@ int scr::maps(RT& t, const In& in, const std::vector<MapInfo>& m, const cgame& g
     }
     if (button(t, in, { 280, 976, 240, 80 }, "Lò Đúc", I_ANVIL)) {
         out = 3;
+    }
+    const int to = (page + 1) % pages;
+    if (pages > 1 && button(t, in, { 536, 976, 480, 80 },
+                            std::string(PAGE_NAME[to]) + "  " + std::to_string(got[to]) + "/" + std::to_string(all[to]),
+                            I_STAR, PRIMARY, true, false, 40)) {
+        for (int i = n - 1; i >= 0; --i) { // map dau cua trang kia
+            s.cur = mapDef(m[i].id).page == to ? i : s.cur;
+        }
     }
     return out;
 }
@@ -384,9 +439,19 @@ int scr::book(RT& t, const In& in, const cgame& g, int& cur) {
         cur = std::max(cur - 5, 0);
     }
     panel(t, { 24, 152, 1000, 784 }, C(24, 28, 58, 236));
-    const int fr = int(now() * 6) % 6;
-    for (int i = 0; i < (int)E.size(); ++i) {
-        const F r(52 + (i % 5) * 190.f, 180 + (i / 5) * 246.f, 180, 232);
+    const int fr = int(now() * 6) % 6, PER = 15, page = cur / PER, pages = ((int)E.size() + PER - 1) / PER;
+    if (pages > 1) {
+        if (button(t, in, { 324, 956, 88, 88 }, "<", I_NONE, NORMAL, page > 0)) {
+            cur = (page - 1) * PER;
+        }
+        text(t, "Trang " + std::to_string(page + 1) + "/" + std::to_string(pages), 516, 999, 40, CREAM, M);
+        if (button(t, in, { 620, 956, 88, 88 }, ">", I_NONE, NORMAL, page + 1 < pages)) {
+            cur = (page + 1) * PER;
+        }
+    }
+    for (int i = page * PER; i < std::min((int)E.size(), (page + 1) * PER); ++i) {
+        const int cell = i % PER;
+        const F r(52 + (cell % 5) * 190.f, 180 + (cell / 5) * 246.f, 180, 232);
         const bool hov = r.contains(in.m), seen = p.seen.count(i);
         if (hov && in.click) {
             cur = i;
@@ -395,8 +460,9 @@ int scr::book(RT& t, const In& in, const cgame& g, int& cur) {
         panel(t, r, cur == i ? C(80, 58, 100) : hov ? C(56, 66, 116) : NAVY2, cur == i ? YELLOW : C(108, 129, 161));
         const int f = E[i].frameSize.x;
         sprite(t, E[i].texturePaths.at(WALKING).at(DOWN), { cur == i ? fr * f : 0, 0, f, f }, r.left + 90, r.top + 96,
-               f > 48 ? 1.5f : 3, seen ? C::White : C(10, 12, 32));
-        text(t, seen ? E[i].name : "???", r.left + 90, r.top + 200, 32, seen ? CREAM : DIM, M);
+               f > 64 ? 1.5f : f > 48 ? 2.25f : 3.f, seen ? C::White : C(10, 12, 32));
+        const std::string nm = seen ? E[i].name : "???";
+        text(t, nm, r.left + 90, r.top + 200, ui::width(nm, 32) > 156 ? 28 : 32, seen ? CREAM : DIM, M);
     }
     // Trang ben phai: con dang chon.
     const EnemyType& e = E[cur];
@@ -408,7 +474,7 @@ int scr::book(RT& t, const In& in, const cgame& g, int& cur) {
     for (int k = 0; k < 3; ++k) {
         const float cx = 1194 + k * 276;
         panel(t, { cx - 126, 176, 252, 236 }, C(66, 88, 72), C(108, 129, 161));
-        sprite(t, e.texturePaths.at(WALKING).at(dd[k]), { fr * f, 0, f, f }, cx, 288, f > 48 ? 2 : 4,
+        sprite(t, e.texturePaths.at(WALKING).at(dd[k]), { fr * f, 0, f, f }, cx, 288, f > 64 ? 2.f : f > 48 ? 3.f : 4.f,
                seen ? C::White : C(16, 22, 30));
         text(t, nm[k], cx - 108, 202, 28, CREAM);
     }
@@ -440,6 +506,33 @@ int scr::book(RT& t, const In& in, const cgame& g, int& cur) {
         if (e.kind == EnemyType::SPLITTER) {
             tag(I_BLAST, "Tách đôi");
         }
+        if (e.kind == EnemyType::CARRIER) {
+            tag(I_BLAST, "Chở quân");
+        }
+        if (e.kind == EnemyType::JAMMER) {
+            tag(I_JAM, "Nhiễu chuông");
+        }
+        if (e.kind == EnemyType::FORTRESS) {
+            tag(I_TARGET, "Khóa trụ");
+        }
+        if (e.kind == EnemyType::MOTHERSHIP) {
+            tag(I_WING, "Thả máy bay");
+        }
+        if (e.kind == EnemyType::LURKER) {
+            tag(I_MUD, "Lặn bùn");
+        }
+        if (e.kind == EnemyType::SPAWNER) {
+            tag(I_BLAST, "Phun con");
+        }
+        if (e.kind == EnemyType::LAVAPROOF) {
+            tag(I_LAVA, "Chịu lửa");
+        }
+        if (e.kind == EnemyType::CRUST) {
+            tag(I_LAVA, "Nứt mai");
+        }
+        if (e.kind == EnemyType::TURTLE) {
+            tag(I_SHIELD, "Rút mai");
+        }
         const int back = e.armourBack < 0 ? e.armour / 2 : e.armourBack;
 
         struct Rw {
@@ -452,9 +545,9 @@ int scr::book(RT& t, const In& in, const cgame& g, int& cur) {
 
         const Rw rw[] = { { I_HEART, "Máu gốc", std::sqrt(e.health / 2600.f), std::to_string(e.health), RED },
                           { I_FF, "Tốc độ", e.speed / 36, std::to_string(int(e.speed)), CYAN },
-                          { I_SHIELD, "Giáp trước", e.armour / 16.f, std::to_string(e.armour), C(148, 163, 187) },
-                          { I_DAGGER, "Giáp lưng", back / 16.f, std::to_string(back), YELLOW },
-                          { I_SKULL, "Mất mạng khi lọt", e.livesCost / 5.f, std::to_string(e.livesCost), GOLD } };
+                          { I_SHIELD, "Giáp trước", std::min(1.f, e.armour / 20.f), std::to_string(e.armour), C(148, 163, 187) },
+                          { I_DAGGER, "Giáp lưng", std::min(1.f, back / 20.f), std::to_string(back), YELLOW },
+                          { I_SKULL, "Mất mạng khi lọt", std::min(1.f, e.livesCost / 5.f), std::to_string(e.livesCost), GOLD } };
         for (int k = 0; k < 5; ++k) {
             const float y = 528 + k * 52;
             icon(t, rw[k].ic, 1096, y, 1.5f);
@@ -471,7 +564,7 @@ int scr::book(RT& t, const In& in, const cgame& g, int& cur) {
 int scr::settings(RT& t, const In& in) {
     Progress& p = progress();
     backdrop(t, "assets/new/bg_mist.png", C(82, 72, 110));
-    header(t, "Cài đặt", I_TARGET);
+    header(t, "Cài đặt", I_GEAR);
     panel(t, { 460, 220, 1000, 520 }, C(24, 28, 58, 240));
     const char *on = "Bật", *off = "Tắt";
     const bool snd = SoundManager::getGlobalSoundState(), mus = SoundManager::getGameMusicState();
@@ -481,17 +574,21 @@ int scr::settings(RT& t, const In& in) {
     };
     if (button(t, in, { 1180, row(0, "Âm thanh"), 230, 80 }, snd ? on : off, I_NONE, snd ? PRIMARY : NORMAL)) {
         SoundManager::toggleGlobalSound();
+        p.keepSound();
     }
     if (button(t, in, { 1180, row(1, "Nhạc trong trận"), 230, 80 }, mus ? on : off, I_NONE, mus ? PRIMARY : NORMAL)) {
         SoundManager::toggleGameMusic();
+        p.keepSound();
     }
     const float y = row(2, "Âm lượng");
     if (button(t, in, { 1000, y, 80, 80 }, "-")) {
         SoundManager::adjustMasterVolume(-10);
+        p.keepSound();
     }
     bar(t, { 1096, y + 24, 218, 32 }, SoundManager::getMasterVolumeSetting() / 100, YELLOW);
     if (button(t, in, { 1330, y, 80, 80 }, "+")) {
         SoundManager::adjustMasterVolume(10);
+        p.keepSound();
     }
     if (button(t, in, { 1180, row(3, "Giảm hạt và rung màn"), 230, 80 }, p.reduceFx ? on : off, I_NONE,
                p.reduceFx ? PRIMARY : NORMAL)) {
@@ -610,6 +707,7 @@ std::function<void(const char*, sf::RenderWindow&)> scr::onFrame;
 template <class Fn>
 int scr::run(sf::RenderWindow& w, const char* id, Fn frame) {
     In in;
+    w.setKeyRepeatEnabled(true);
     // Chi de to sang nut duoi con tro; cu bam lay toa do trong su kien.
     in.m = w.mapPixelToCoords(sf::Mouse::getPosition(w));
     while (w.isOpen()) {

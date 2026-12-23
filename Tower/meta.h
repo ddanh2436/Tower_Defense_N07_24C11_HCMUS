@@ -30,7 +30,8 @@ struct Progress {
     std::map<std::string, int> stars, best; // sao tung map, dot vo tan xa nhat
     std::set<int> seen;
     std::set<std::string> crowns; // map da thang o Thu thach
-    bool reduceFx = false;
+    bool reduceFx = false, soundOn = true, musicOn = true;
+    int volume = 50;
 
     int val(int u) const { return UPS[u].v[up[u]]; }
 
@@ -68,6 +69,8 @@ struct Progress {
     int reward(const std::string& map, int newStars); // tra ve so manh vua nhan
     int rewardHard(const std::string& map);           // thang Thu thach: khong dung toi sao
     void load();
+    void keepSound();        // ghi lai am thanh dang chinh o SoundManager
+    void applySound() const; // va dat lai luc mo game
     void save() const;
     std::string file = "data/progress.txt";
 };

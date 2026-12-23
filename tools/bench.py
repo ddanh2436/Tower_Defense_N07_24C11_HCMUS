@@ -13,11 +13,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COLUMNS = ['cung', 'phao', 'bang', 'set', 'no', 'tron', 'tron+kn']
+COLUMNS = ['cung', 'phao', 'bang', 'set', 'no', 'tron', 'tron+kn']  # map 7, 8: gatling, coi, ten lua, min, loa
 
 p = argparse.ArgumentParser(description='Do ti le thang cua bot')
 p.add_argument('--games', type=int, default=72, help='so van moi o')
-p.add_argument('--maps', type=int, nargs='+', default=[1, 2, 3, 4, 5, 6], choices=range(1, 7))
+p.add_argument('--maps', type=int, nargs='+', default=[*range(1, 11)], choices=range(1, 11))
 p.add_argument('--seed', type=int, help='hat giong goc, de do tren day van khac')
 p.add_argument('--mode', choices=['chiendich', 'thuthach'], default='chiendich', help='che do choi')
 p.add_argument('--exe', type=Path, help='duong dan h.exe (mac dinh: tim trong build/)')
@@ -35,7 +35,8 @@ def cell(job):
     if args.mode == 'thuthach':
         cmd.append('2')  # HARD trong enum Mode
     # Nhuong may cho nguoi dang choi: uu tien thap nhat (chi Windows co co nay).
-    low = getattr(subprocess, 'IDLE_PRIORITY_CLASS', 0)
+    # Khong cho Windows mo cua so console rieng cho tung h.exe.
+    low = getattr(subprocess, 'IDLE_PRIORITY_CLASS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     out = subprocess.run(
         cmd, cwd=ROOT / 'Tower', capture_output=True, text=True, check=True, creationflags=low
     ).stdout

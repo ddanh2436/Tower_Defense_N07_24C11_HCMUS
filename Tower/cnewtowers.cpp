@@ -2,6 +2,7 @@
 #include "cnewtowers.h"
 #include "carchertower.h"
 #include "ccannontower.h"
+#include "armstowers.h"
 #include "cgame.h"
 #include "SoundManager.h"
 #include "ui.h"
@@ -62,8 +63,8 @@ void cballistatower::render(sf::RenderTarget& t) {
     if (_currentState == CONSTRUCTING || _currentState == UPGRADING || _currentState == SELLING) {
         return;
     }
-    sf::Sprite s(ui::tex("assets/new/bow" + std::to_string(_level) + ".png"));
-    s.setTextureRect({ recoil > .35f ? 72 : 0, 0, 72, 72 });
+    sf::Sprite s(ui::tex(cgame::towerInfo(_typeId).head + std::to_string(_level) + ".png"));
+    s.setTextureRect({ headFrame() * 72, 0, 72, 72 });
     s.setOrigin(30 + recoil * 7, 36);
     s.setPosition(muzzle());
     s.setRotation(angle);
@@ -86,6 +87,21 @@ std::unique_ptr<cbasictower> makeTower(cgame* g, const std::string& ty, const To
     }
     if (ty == "BallistaTower") {
         return std::make_unique<cballistatower>(g, d, p, id);
+    }
+    if (ty == "GatlingTower") {
+        return std::make_unique<cgatlingtower>(g, d, p, id);
+    }
+    if (ty == "MortarTower") {
+        return std::make_unique<cmortartower>(g, d, p, id);
+    }
+    if (ty == "SamTower") {
+        return std::make_unique<csamtower>(g, d, p, id);
+    }
+    if (ty == "MineTower") {
+        return std::make_unique<cminetower>(g, d, p, id);
+    }
+    if (ty == "SpeakerTower") {
+        return std::make_unique<cspeakertower>(g, d, p, id);
     }
     if (ty == "CannonTower") {
         return std::make_unique<ccannontower>(g, d, p, id);

@@ -17,6 +17,10 @@ cbasictower::cbasictower(cgame* game, const std::string& typeId, const TowerLeve
     _sprite.setPosition(_position.toVector2f());
 }
 
+bool cbasictower::hitsAir() const {
+    return cgame::towerInfo(_typeId).air;
+}
+
 void cbasictower::setAnimation(const TowerLevelData& levelData) {
     _currentLevelData = levelData;
     if (_currentState == State::IDLE && !_currentLevelData.idle_texturePath.empty()) {
@@ -126,7 +130,7 @@ void cbasictower::update(sf::Time deltaTime, std::vector<cenemy>& enemies, std::
 
     if (_currentState == State::ATTACKING && _fireCooldown <= sf::Time::Zero && currentTarget) {
         fireBullet(gameBullets, currentTarget);
-        _fireCooldown = sf::seconds(_currentLevelData.fireRate);
+        _fireCooldown = sf::seconds(cooldown()) + (_carry ? std::min(_fireCooldown, sf::Time::Zero) : sf::Time::Zero);
     }
 }
 
@@ -150,12 +154,12 @@ int cbasictower::findTarget(std::vector<cenemy>& enemies) {
     float best = 0;
     const sf::Vector2f me = _position.toVector2f();
     for (auto& e : enemies) {
-        if (!e.isActive() || !e.isAlive() || (e.isFlying() && !hitsAir())) {
+        if (!e.isActive() || !e.canHit() || (e.isFlying() && !hitsAir()) || (_airOnly && !e.isFlying())) {
             continue;
         }
         const sf::Vector2f d = e.getPosition() - me;
         const float dist = std::hypot(d.x, d.y);
-        if (dist > range()) {
+        if (dist > range() || dist < _currentLevelData.minRange) {
             continue;
         }
         const float score = aim == FIRST    ? e.travelled()
