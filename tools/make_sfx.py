@@ -80,3 +80,73 @@ save(
     + np.sin(2 * np.pi * (46 + 50 * np.exp(-q * 9)) * q) * np.exp(-q * 4.5),
     0.8,
 )
+
+# ---- nang cap tru: bua go vao de roi not chuong di len; cap 3 them mot not va mot vet lap lanh
+
+
+def mix(d, parts):
+    x = np.zeros(int(SR * d))
+    for at, y in parts:
+        i = int(at * SR)
+        n = min(len(y), len(x) - i)
+        x[i : i + n] += y[:n]
+    return x
+
+
+def chime(f, d=0.5, k=7):
+    q = t(d)
+    return sum(
+        a * np.sin(2 * np.pi * f * r * q) * np.exp(-q * k * (1 + 0.5 * i))
+        for i, (r, a) in enumerate(((1, 1), (2, 0.45), (3.01, 0.2)))
+    ) * np.minimum(1, q * 400)
+
+
+def hammer(d=0.16):
+    q = t(d)
+    return (
+        sum(np.sin(2 * np.pi * f * q) * np.exp(-q * k) for f, k in ((1240, 30), (2210, 38), (3370, 50))) * 0.5
+        + rs.randn(len(q)) * np.exp(-q * 120) * 0.5
+    )
+
+
+def glitter(d):
+    q = t(d)
+    return sum(np.sin(2 * np.pi * f * q + i) * 0.12 for i, f in enumerate((2093, 2637, 3136))) * np.sin(np.pi * q / d) ** 2
+
+
+NOTE = (523.25, 659.25, 783.99, 1046.5, 1318.5)
+UP2 = [(0, hammer()), (0.09, hammer() * 0.7), (0.17, chime(NOTE[0])), (0.24, chime(NOTE[1])), (0.31, chime(NOTE[2], 0.5, 6) * 1.1)]
+save('sfx_up2', mix(0.8, UP2), 0.75)
+save(
+    'sfx_up3',
+    mix(1.1, UP2[:4] + [(0.31, chime(NOTE[2])), (0.38, chime(NOTE[3])), (0.46, chime(NOTE[4], 0.62, 4.6) * 1.2), (0.46, chime(NOTE[3], 0.62, 5) * 0.6), (0.46, glitter(0.6))]),
+    0.8,
+)
+
+# ---- khi tai (map 7, 8)
+rs = np.random.RandomState(8)
+
+
+def thump(d, f0, f1, k, nz=0.4, blur=6, kn=22):
+    """cu nen: am tram truot xuong + hoi"""
+    q = t(d)
+    ph = 2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-q * 26)) / SR
+    return np.sin(ph) * np.exp(-q * k) + nz * 3 * low(rs.randn(len(q)), blur) * np.exp(-q * kn)
+
+
+shot = thump(0.08, 300, 110, 46, 0.9, 3, 60)
+save('sfx_gun', mix(0.2, [(0, shot), (0.053, shot * 0.85), (0.106, shot * 0.7)]), 0.4)
+save('sfx_mortar', thump(0.42, 210, 62, 10, 0.8, 16, 14), 0.75)
+q = t(0.62)
+hiss = rs.randn(len(q))
+hiss = low(hiss, 3) - low(hiss, 26)  # bo phan tram: con tieng phut
+save('sfx_missile', hiss * (np.minimum(1, q * 30) * np.exp(-q * 5.2)) + thump(0.62, 180, 70, 16, 0.2) * 0.4, 0.5)
+save('sfx_blast', thump(0.55, 130, 44, 7, 1.1, 10, 9), 0.75)
+q = t(1.2)
+one = chime(440, 0.6, 6) + 0.6 * chime(659.25, 0.6, 8)
+save('sfx_echo', mix(1.2, [(0.0, one), (0.22, one * 0.5), (0.44, one * 0.26), (0.66, one * 0.13)]), 0.5)
+q = t(0.07)
+beep = np.sin(2 * np.pi * 1560 * q) * np.minimum(1, q * 300)
+save('sfx_lock', mix(0.44, [(0, beep), (0.12, beep), (0.24, np.sin(2 * np.pi * 1960 * t(0.18)) * np.exp(-t(0.18) * 6))]), 0.35)
+q = t(0.16)
+save('sfx_deny', np.sign(np.sin(2 * np.pi * np.where(q < 0.07, 196, 147) * q)) * np.exp(-q * 14), 0.22)

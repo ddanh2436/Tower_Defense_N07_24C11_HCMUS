@@ -28,7 +28,10 @@ cenemy::cenemy(cgame* gameInstance, const EnemyType& type, int typeIndex, const 
     _kind = type.kind;
     _flying = type.flying;
     _bellProof = type.bellProof;
-    _big = type.frameSize.x > 48;
+    _big = type.frameSize.x > 64;
+    _mid = type.frameSize.x == 64;
+    _bossy = type.boss && type.kind != EnemyType::PLAIN;
+    _lane = type.lane * (_id % 2 ? 1.f : -1.f);
     float acc = 0;
     for (size_t i = 0; i < _path.size(); ++i) {
         if (i) {
@@ -38,7 +41,7 @@ cenemy::cenemy(cgame* gameInstance, const EnemyType& type, int typeIndex, const 
     }
     // The bar used to be a fixed 32px, so it was far too narrow on the big
     // enemies and overhung the small ones. Scale it with the sprite instead.
-    const float barWidth = _big ? 84.f : 38.f;
+    const float barWidth = _big ? 84.f : _mid ? 56.f : 38.f;
     _healthBarBackground.setSize({ barWidth, 4.f });
     _healthBarBackground.setFillColor(sf::Color(50, 50, 50, 210));
     _healthBarBackground.setOutlineThickness(1.f);
@@ -51,6 +54,9 @@ cenemy::cenemy(cgame* gameInstance, const EnemyType& type, int typeIndex, const 
     _sprite.setScale(type.scale, type.scale);
 
     std::vector<float> walkBobEffect = { 0.f, -5.f, -8.f, -5.f, 0.f, 2.f };
+    if (type.machine) {
+        walkBobEffect = { 0.f, 0.f, -1.f, 0.f, 0.f, 0.f };
+    }
     std::vector<float> noBob = {};
 
     _animations[EnemyState::WALKING][MovementDirection::UP] = { "",  type.frameSize, type.frameCount, type.stride,
@@ -219,27 +225,38 @@ void cenemy::render(sf::RenderTarget& window) {
     (void)ok;
     sf::Sprite q(sh);
     q.setOrigin(12, 5);
-    const float k = _big ? 4.4f : 2.f;
+    const float k = _big ? 4.4f : _mid ? 3.4f : 2.f;
     q.setScale(k, k);
-    q.setPosition(_currentPosition.x, _currentPosition.y + (_big ? 66.f : 28.f));
+    q.setPosition(_currentPosition.x, _currentPosition.y + (_big ? 66.f : _mid ? 36.f : 28.f));
     window.draw(q);
+    const bool cracked = _kind == EnemyType::CRUST && armourNow >= 0;
     _sprite.setColor(_slowT > 0     ? sf::Color(140, 200, 255)
                      : _reverse > 0 ? sf::Color(255, 226, 150)
+                     : cracked      ? sf::Color(255, 170, 110)
                                     : sf::Color::White);
+    const sf::Vector2f was = _sprite.getScale();
+    if (_kind == EnemyType::TURTLE && armourNow >= 0) { // lat ngua (mat giap) hay rut mai
+        _sprite.setScale(was.x, armourNow ? was.y * .82f : -was.y);
+    }
+    else if (_kind == EnemyType::SPAWNER && drag == 0 && isAlive()) { // phong co
+        const float k = 1.08f + .06f * std::sin(skill * 30);
+        _sprite.setScale(was.x * k, was.y * k);
+    }
     window.draw(_sprite);
     if (_flash > 0) {
         _sprite.setColor(sf::Color(255, 255, 255, 130));
         window.draw(_sprite, sf::BlendAdd);
     }
+    _sprite.setScale(was);
 }
 
 float cenemy::barY() const {
     const float half = _currentFrameRect.height * std::abs(_sprite.getScale().y) / 2.f;
-    return _currentPosition.y - (_big ? half * .8f : 40.f) - (_flying ? 24.f : 0.f) - HEALTH_BAR_Y_OFFSET;
+    return _currentPosition.y - (_big || _mid ? half * .8f : 40.f) - (_flying ? 24.f : 0.f) - HEALTH_BAR_Y_OFFSET;
 }
 
 void cenemy::renderHealthBar(sf::RenderTarget& window) {
-    if (isReadyForRemoval() || !isAlive()) return;
+    if (isReadyForRemoval() || !canHit()) return;
 
     // Undamaged enemies show no bar at all. A wave of full-health monsters
     // used to drag a wall of green bars across the map, which is exactly the
@@ -277,7 +294,25 @@ void cenemy::setTravelled(float d) {
     }
     const sf::Vector2f a = _path[i - 1].toVector2f(), b = _path[i].toVector2f();
     const float seg = std::max(.001f, _cum[i] - _cum[i - 1]);
-    _currentPosition = cpoint(a + (b - a) * ((_travelled - _cum[i - 1]) / seg));
+    const float s = _travelled - _cum[i - 1];
+    sf::Vector2f p = a + (b - a) * (s / seg);
+    if (_lane != 0) {
+        auto side = [&](size_t k) { // phap tuyen cua doan duong k
+            const sf::Vector2f d = _path[k].toVector2f() - _path[k - 1].toVector2f();
+            return sf::Vector2f(-d.y, d.x) / std::max(.001f, _cum[k] - _cum[k - 1]);
+        };
+        // Quanh goc re thi noi dan sang phap tuyen cua doan ke, khong nhay cho.
+        const float r = std::abs(_lane) * 1.5f, in = .5f - s / (2 * r), out = .5f - (seg - s) / (2 * r);
+        sf::Vector2f n = side(i);
+        if (in > 0 && i > 1) {
+            n += (side(i - 1) - n) * in;
+        }
+        else if (out > 0 && i + 1 < _cum.size()) {
+            n += (side(i + 1) - n) * out;
+        }
+        p += n * _lane;
+    }
+    _currentPosition = cpoint(p);
     _targetPosition = _path[i];
     sf::Vector2f h = (b - a) / seg;
     if (_reverse > 0) {
@@ -303,6 +338,10 @@ void cenemy::updateMovement(sf::Time deltaTime) {
         _isActive = false;
         return;
     }
+    setTravelled(_travelled + velocity() * deltaTime.asSeconds());
+}
+
+float cenemy::velocity() const {
     // The x2 is baked into the tuned speed values in setupEnemyTypes.
     float v = _speed * 2.f;
     if (_slowT > 0) {
@@ -311,14 +350,37 @@ void cenemy::updateMovement(sf::Time deltaTime) {
     if (_reverse > 0) {
         v *= _flying ? -2.f : -1.f;
     }
-    setTravelled(_travelled + v * deltaTime.asSeconds());
+    return v * drag;
+}
+
+sf::Vector2f cenemy::at(float d) const {
+    size_t i = 1;
+    while (i + 1 < _cum.size() && _cum[i] <= d) {
+        ++i;
+    }
+    if (i >= _cum.size()) {
+        return getPosition();
+    }
+    const sf::Vector2f a = _path[i - 1].toVector2f(), b = _path[i].toVector2f();
+    return a + (b - a) * std::max(0.f, std::min(1.f, (d - _cum[i - 1]) / std::max(.001f, _cum[i] - _cum[i - 1])));
+}
+
+sf::Vector2f cenemy::ahead(float s) const {
+    const float v = velocity(), back = std::min(s, _reverse); // het chuong thi lai di toi
+    return at(std::max(0.f, _travelled + v * back + (_reverse > 0 ? std::abs(v) : v) * (s - back)));
+}
+
+void cenemy::renderGhost(sf::RenderTarget& t) {
+    sf::Sprite s(_sprite);
+    s.setColor(sf::Color(190, 214, 255, 95));
+    t.draw(s);
 }
 
 bool cenemy::ring(float s) {
     if (_bellProof || _immune > 0) {
         return false;
     }
-    _reverse = _reverseMax = _kind == 2 ? s * .5f : s;
+    _reverse = _reverseMax = _bossy ? s * .5f : s;
     _immune = _reverse + 8;
     setTravelled(_travelled);
     return true;

@@ -1,5 +1,6 @@
-#include "cgame.h"
+#include "gamedata.h"
 #include "cnewtowers.h"
+#include "mapdata.h"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -222,32 +223,66 @@ void cgame::setupEnemyTypes() {
 }
 
 // ===================================================================== noi dung moi
+TowerLevelData artTower(const std::string& art, int lv, int cost, float range, float rate, int dmg, float speed,
+                        const char* shot, float mz) {
+    TowerLevelData d;
+    d.level = lv;
+    d.cost = cost;
+    d.frameSize = { 70, 130 };
+    d.frameOffsetY = 30;
+    const std::string p = "assets/new/" + art + std::to_string(lv);
+    d.build_texturePath = d.attack_texturePath = p + ".png";
+    d.idle_texturePath = p + "_idle.png";
+    d.build_numFrames = 2;
+    d.build_animationSpeed = .7f;
+    d.attack_startFrame = 2;
+    d.attack_numFrames = 2;
+    d.attack_animationSpeed = .3f;
+    d.idle_numFrames = 6;
+    d.idle_animationSpeed = 1.2f;
+    d.range = range;
+    d.fireRate = rate;
+    d.damage = dmg;
+    d.bulletSpeed = speed;
+    d.bulletTexturePath = shot;
+    d.muzzleY = mz;
+    return d;
+}
+
+EnemyType artFoe(const std::string& art, int f, const char* name, int hp, float sp, int gold, int af, int ab, int lives,
+                 const char* tip) {
+    EnemyType t;
+    t.name = name;
+    t.health = hp;
+    t.speed = sp;
+    t.moneyValue = gold;
+    t.armour = af;
+    t.armourBack = ab;
+    t.livesCost = lives;
+    t.tip = tip;
+    t.scale = 2;
+    t.frameSize = { f, f };
+    t.frameCount = 6;
+    t.stride = f;
+    const char* D[] = { "U_", "D_", "S_" };
+    for (int d = 0; d < 3; ++d) {
+        t.texturePaths[WALKING][(MovementDirection)d] = std::string("assets/new/") + D[d] + art + "_Walk.png";
+        t.texturePaths[DYING][(MovementDirection)d] = std::string("assets/new/") + D[d] + art + "_Death.png";
+    }
+    return t;
+}
+
+EnemyType makeFoe(const FoeRow& r) {
+    EnemyType e = artFoe(r.art, r.frame, r.name, r.hp, r.speed, r.gold, r.front, r.back, r.lives, r.tip);
+    e.kind = r.kind;
+    e.lane = r.lane;
+    e.counter = r.counter;
+    e.color = sf::Color(r.color << 8 | 0xdc);
+    e.boss = r.frame > 64;
+    return e;
+}
+
 void cgame::setupNewTypes() {
-    auto tower = [](const std::string& art, int lv, int cost, float range, float rate, int dmg, float speed,
-                    const char* shot, float mz) {
-        TowerLevelData d;
-        d.level = lv;
-        d.cost = cost;
-        d.frameSize = { 70, 130 };
-        d.frameOffsetY = 30;
-        const std::string p = "assets/new/" + art + std::to_string(lv);
-        d.build_texturePath = d.attack_texturePath = p + ".png";
-        d.idle_texturePath = p + "_idle.png";
-        d.build_numFrames = 2;
-        d.build_animationSpeed = .7f;
-        d.attack_startFrame = 2;
-        d.attack_numFrames = 2;
-        d.attack_animationSpeed = .3f;
-        d.idle_numFrames = 6;
-        d.idle_animationSpeed = 1.2f;
-        d.range = range;
-        d.fireRate = rate;
-        d.damage = dmg;
-        d.bulletSpeed = speed;
-        d.bulletTexturePath = shot;
-        d.muzzleY = mz;
-        return d;
-    };
     auto add = [&](const char* id, TowerLevelData d, float k = 0, float t = 0, int n = 0, float splash = 0) {
         d.slowK = k;
         d.slowT = t;
@@ -255,15 +290,15 @@ void cgame::setupNewTypes() {
         d.splashRadius = splash;
         _towerBlueprints[id].push_back(d);
     };
-    add("IceTower", tower("ice", 1, 90, 140, 1.f, 10, 430, "assets/new/shot_ice.png", -22), .35f, 2.f, 0, 40);
-    add("IceTower", tower("ice", 2, 135, 155, .9f, 18, 460, "assets/new/shot_ice.png", -32), .42f, 2.2f, 0, 52);
-    add("IceTower", tower("ice", 3, 207, 172, .8f, 28, 500, "assets/new/shot_ice.png", -42), .5f, 2.5f, 0, 66);
-    add("TeslaTower", tower("tesla", 1, 120, 150, 1.5f, 29, 0, "", -30), 0, 0, 4);
-    add("TeslaTower", tower("tesla", 2, 180, 165, 1.4f, 48, 0, "", -40), 0, 0, 5);
-    add("TeslaTower", tower("tesla", 3, 276, 182, 1.25f, 74, 0, "", -52), 0, 0, 6);
-    add("BallistaTower", tower("ballista", 1, 140, 240, 2.2f, 36, 1000, "assets/new/shot_bolt.png", -18), 0, 0, 3);
-    add("BallistaTower", tower("ballista", 2, 210, 265, 2.f, 59, 1100, "assets/new/shot_bolt.png", -24), 0, 0, 4);
-    add("BallistaTower", tower("ballista", 3, 322, 290, 1.8f, 92, 1200, "assets/new/shot_bolt.png", -30), 0, 0, 5);
+    add("IceTower", artTower("ice", 1, 90, 140, 1.f, 10, 430, "assets/new/shot_ice.png", -22), .35f, 2.f, 0, 40);
+    add("IceTower", artTower("ice", 2, 135, 155, .9f, 18, 460, "assets/new/shot_ice.png", -32), .42f, 2.2f, 0, 52);
+    add("IceTower", artTower("ice", 3, 207, 172, .8f, 28, 500, "assets/new/shot_ice.png", -42), .5f, 2.5f, 0, 66);
+    add("TeslaTower", artTower("tesla", 1, 120, 150, 1.5f, 29, 0, "", -30), 0, 0, 4);
+    add("TeslaTower", artTower("tesla", 2, 180, 165, 1.4f, 48, 0, "", -40), 0, 0, 5);
+    add("TeslaTower", artTower("tesla", 3, 276, 182, 1.25f, 74, 0, "", -52), 0, 0, 6);
+    add("BallistaTower", artTower("ballista", 1, 140, 240, 2.2f, 36, 1000, "assets/new/shot_bolt.png", -18), 0, 0, 3);
+    add("BallistaTower", artTower("ballista", 2, 210, 265, 2.f, 59, 1100, "assets/new/shot_bolt.png", -24), 0, 0, 4);
+    add("BallistaTower", artTower("ballista", 3, 322, 290, 1.8f, 92, 1200, "assets/new/shot_bolt.png", -30), 0, 0, 5);
 
     auto& E = _availableEnemyTypes;
     E[2].flying = true;
@@ -288,40 +323,25 @@ void cgame::setupNewTypes() {
     }
     auto foe = [&](const char* art, const char* name, int hp, float sp, int gold, int af, int ab, int lives,
                    const char* tip) {
-        EnemyType t;
-        const bool big = std::string(art) == "golem";
-        const int f = big ? 96 : 48;
-        t.name = name;
-        t.health = hp;
-        t.speed = sp;
-        t.moneyValue = gold;
-        t.armour = af;
-        t.armourBack = ab;
-        t.livesCost = lives;
-        t.tip = tip;
-        t.scale = 2;
-        t.frameSize = { f, f };
-        t.frameCount = 6;
-        t.stride = f;
-        const char* D[] = { "U_", "D_", "S_" };
-        for (int d = 0; d < 3; ++d) {
-            t.texturePaths[WALKING][(MovementDirection)d] = std::string("assets/new/") + D[d] + art + "_Walk.png";
-            t.texturePaths[DYING][(MovementDirection)d] = std::string("assets/new/") + D[d] + art + "_Death.png";
-        }
-        E.push_back(t);
+        E.push_back(artFoe(art, std::string(art) == "golem" ? 96 : 48, name, hp, sp, gold, af, ab, lives, tip));
     };
     foe("shield", "Lính Khiên", 170, 18, 30, 14, 0, 1,
         "Khiên chặn 14 sát thương phía trước, lưng để trần. Gõ chuông cho nó quay lại.");
     foe("snail", "Ốc Thạch", 260, 12, 36, 0, 16, 1, "Vỏ đá che lưng. Đừng gõ chuông, bắn khi nó đang bò tới.");
     foe("bat", "Dơi Nến", 90, 32, 24, 0, 0, 1, "Biết bay: Pháo không bắn tới. Chuông đẩy lùi gấp đôi.");
     E.back().flying = true;
+    E.back().light = sf::Color(255, 170, 90, 190);
+    E.back().lightR = 95;
     foe("crow", "Thầy Quạ", 170, 17, 40, 0, 0, 1, "Hồi máu cho cả đám. Đổi trụ sang ưu tiên mục tiêu gần để hạ sớm.");
     E.back().kind = EnemyType::HEALER;
+    E.back().light = sf::Color(170, 235, 90, 190);
+    E.back().lightR = 120;
     foe("mush", "Nấm Bịt Tai", 220, 20, 34, 4, 4, 1, "Bịt tai nên miễn chuông. Dùng Băng và Sét.");
     E.back().bellProof = true;
     foe("golem", "Mộc Nhân", 1400, 9, 220, 10, 4, 15,
         "Trùm. Dậm đất làm trụ quanh nó tê liệt 2 giây. Lọt cổng là mất 15 mạng.");
     E.back().kind = EnemyType::GOLEM;
+    E[7].boss = E.back().boss = true;
 
     struct Nt {
         const char* counter;
@@ -335,24 +355,52 @@ void cgame::setupNewTypes() {
                             { "bắn vào lưng, gõ chuông", 0xbbc3d0 }, { "bắn mặt trước, Cột Sét", 0x87857c },
                             { "Cung, Cột Băng, Cột Sét", 0xb55945 }, { "Cung nhắm Gần, Mưa Lửa", 0x405273 },
                             { "Cột Băng, Cột Sét", 0xdf3532 },       { "Nỏ Xuyên, Mưa Lửa", 0x734c44 } };
-    for (size_t i = 0; i < E.size(); ++i) {
+    for (size_t i = 0; i < std::size(N); ++i) {
         E[i].counter = N[i].counter;
         E[i].color = sf::Color(N[i].color << 8 | 0xdc);
     }
 }
 
-const std::vector<std::string>& cgame::towerOrder() {
-    static const std::vector<std::string> v = { "ArcherTower", "CannonTower", "IceTower", "TeslaTower",
-                                                "BallistaTower" };
+// Bang tru: them tru = them mot dong o day, so lieu tung cap o setup*Types, cach ban trong makeTower().
+const std::vector<TowerInfo>& cgame::towerTable() {
+    static const std::vector<TowerInfo> v = {
+        { "ArcherTower", "Cung", "Rẻ, nhanh, tầm xa, bắn từng con.", KIT_ROYAL },
+        { "CannonTower", "Pháo", "Nổ lan cả đám. Không bắn được quái bay.", KIT_ROYAL, false },
+        { "IceTower", "Cột Băng", "Làm chậm 35% và gây lan băng nhỏ.", KIT_ROYAL, true, false, nullptr,
+          sf::Color(110, 190, 255, 200) },
+        { "TeslaTower", "Cột Sét", "Sét nhảy qua 4 quái, chỉ gặp nửa giáp.", KIT_ROYAL, true, false, nullptr,
+          sf::Color(140, 160, 255, 190) },
+        { "BallistaTower", "Nỏ Xuyên", "Mũi nỏ xuyên 3 quái thẳng hàng, tầm rất xa.", KIT_ROYAL, true, false,
+          "assets/new/bow" },
+        // ---- khi tai
+        { "GatlingTower", "Súng Xoay", "Bắn càng lâu càng nhanh. Đạn nhẹ, kỵ giáp dày: hãy bắn vào lưng.", KIT_ARMS,
+          true, false, "assets/new/gun" },
+        { "MortarTower", "Cối", "Đạn cầu vồng rất xa, nổ lan. Không bắn được sát chân và quái bay.", KIT_ARMS, false },
+        { "SamTower", "Bệ Tên Lửa", "Loạt tên lửa tự tìm mục tiêu, ưu tiên quái bay. Bắn quái bộ yếu nửa.", KIT_ARMS },
+        { "MineTower", "Trạm Mìn", "Tự rải mìn ra đường. Mìn nổ vào phía giáp mỏng hơn.", KIT_ARMS, false, true },
+        { "SpeakerTower", "Loa Vọng", "Vọng lại mỗi tiếng chuông quanh loa. Hạ quái gần loa được thêm Âm.",
+          KIT_ARMS, true, true, nullptr, sf::Color(255, 214, 120, 170) },
+    };
     return v;
 }
 
-const char* cgame::towerName(const std::string& t) {
-    return t == "ArcherTower"   ? "Cung"
-           : t == "CannonTower" ? "Pháo"
-           : t == "IceTower"    ? "Cột Băng"
-           : t == "TeslaTower"  ? "Cột Sét"
-                                : "Nỏ Xuyên";
+const TowerInfo& cgame::towerInfo(const std::string& id) {
+    for (auto& t : towerTable()) {
+        if (id == t.id) {
+            return t;
+        }
+    }
+    return towerTable()[0];
+}
+
+std::vector<std::string> cgame::towerOrder(int kit) {
+    std::vector<std::string> v;
+    for (auto& t : towerTable()) {
+        if (t.kit == kit) {
+            v.push_back(t.id);
+        }
+    }
+    return v;
 }
 
 const cgame::EventInfo cgame::EVENTS[EV_COUNT] = {
@@ -369,64 +417,38 @@ int cgame::fireDamage() const {
 }
 
 float cgame::hpScale(int w) const {
-    static const float M[] = { 1.4f, 2.f, 2.2f, .84f, 2.f, 2.64f };
-    static const float HARD_K[] = { 1.18f, 1.75f, 1.12f, 1.07f, 1.22f, 1.28f }; // Thu thach
-    const int map = _currentMapId.back() - '1';
+    const MapDef& d = mapDef(_currentMapId);
     // Vai dot dau nhe hon de kip dung tru.
     const float ramp = std::min(1.f, .4f + .15f * w);
-    const float m = (1 + (M[map] - 1) * ramp) * (_mode == HARD ? 1 + (HARD_K[map] - 1) * ramp : 1);
+    const float m = (1 + (d.hp - 1) * ramp) * (_mode == HARD ? 1 + (d.hard - 1) * ramp : 1);
     return m * std::pow(1.22f, (float)std::min(w - 1, 9)) * std::pow(1.12f, (float)std::max(0, w - 10));
 }
 
 int cgame::wavesFor(const std::string& map, int mode) {
-    return mode == ENDLESS ? 9999 : map >= "MAP_4" ? 10 : 8;
+    return mode == ENDLESS ? 9999 : mapDef(map).waves;
 }
 
 int cgame::totalWavesForCurrentMap() const {
     return wavesFor(_currentMapId, _mode);
 }
 
-using WaveDef = std::vector<std::pair<int, int>>; // (loai, so luong)
-
-static const std::vector<WaveDef>& script(const std::string& m) {
-    static const std::vector<WaveDef> mist = { { { 0, 8 } },
-                                               { { 8, 3 }, { 0, 6 } },
-                                               { { 10, 8 }, { 0, 4 } },
-                                               { { 9, 3 }, { 8, 6 } },
-                                               { { 1, 8 }, { 9, 5 } },
-                                               { { 8, 5 }, { 11, 2 }, { 0, 6 } },
-                                               { { 12, 6 }, { 10, 8 } },
-                                               { { 9, 5 }, { 11, 3 }, { 12, 5 } },
-                                               { { 8, 8 }, { 10, 6 }, { 11, 3 }, { 5, 2 } },
-                                               { { 8, 6 }, { 11, 2 }, { 12, 4 }, { 13, 1 } } };
-    static const std::vector<WaveDef> snow = { { { 1, 8 } },
-                                               { { 8, 4 }, { 3, 6 } },
-                                               { { 10, 7 }, { 2, 3 } },
-                                               { { 9, 5 }, { 4, 4 } },
-                                               { { 8, 6 }, { 11, 2 }, { 1, 6 } },
-                                               { { 5, 5 }, { 12, 5 } },
-                                               { { 1, 14 }, { 10, 8 }, { 11, 2 } },
-                                               { { 8, 7 }, { 3, 12 }, { 4, 4 } },
-                                               { { 5, 4 }, { 1, 12 }, { 12, 6 }, { 11, 3 } },
-                                               { { 8, 6 }, { 3, 10 }, { 13, 1 }, { 11, 2 } } };
-    return m == "MAP_6" ? snow : mist;
-}
-
 int cgame::unlockMapEnemies(const std::string& m, std::vector<int>& out) {
     std::set<int> s;
-    if (m >= "MAP_5") {
-        for (auto& w : script(m)) {
-            for (auto& p : w) {
-                s.insert(p.first);
+    const MapDef& d = mapDef(m);
+    for (auto& w : d.script) {
+        for (auto& p : w) {
+            s.insert(p.first);
+            if (p.first == foe::LEECH || p.first == foe::TOAD) {
+                s.insert(foe::LEECHLET); // khong co trong dot, chi do hai con nay de ra
             }
         }
     }
-    else {
+    if (d.script.empty()) {
         for (int i = 0; i < 8; ++i) {
             s.insert(i);
         }
-        if (m != "MAP_1") {
-            s.insert(m == "MAP_2" ? 8 : m == "MAP_3" ? 9 : 10);
+        if (d.guest >= 0) {
+            s.insert(d.guest);
         }
     }
     out.assign(s.begin(), s.end());
@@ -436,14 +458,15 @@ int cgame::unlockMapEnemies(const std::string& m, std::vector<int>& out) {
 std::vector<int> cgame::makeWaveComposition(int w) {
     std::vector<int> q;
     // Map moi: dot soan tay, xen ke cac nhom, trum di cuoi.
-    if (_currentMapId >= "MAP_5") {
-        const auto& S = script(_currentMapId);
+    const MapDef& def = mapDef(_currentMapId);
+    if (!def.script.empty()) {
+        const auto& S = def.script;
         const int loop = (w - 1) / (int)S.size();
         WaveDef d = S[(w - 1) % S.size()];
         std::vector<int> boss;
         size_t left = 0;
         for (auto& p : d) {
-            if (p.first == 13 || p.first == 7) {
+            if (_availableEnemyTypes[p.first].boss) {
                 boss.insert(boss.end(), p.second + loop / 2, p.first);
                 p.second = 0;
             }
@@ -488,15 +511,13 @@ std::vector<int> cgame::makeWaveComposition(int w) {
         q[q.size() / 2] = order[n - 1];
     }
     // Moi map cu gioi thieu mot quai moi.
-    const int guest = _currentMapId == "MAP_2" ? 8 : _currentMapId == "MAP_3" ? 9 : _currentMapId == "MAP_4" ? 10 : -1;
-    if (guest >= 0 && w >= 3) {
+    if (def.guest >= 0 && w >= 3) {
         for (size_t i = 1; i + 1 < q.size(); i += 4) {
-            q[i] = guest;
+            q[i] = def.guest;
         }
-        // Dong Que: hai dot cuoi them Ky Si, de suc ep nam o ca dam chu khong don het vao trum.
-        if (_currentMapId == "MAP_3" && w >= 7) {
+        if (def.lateGuest >= 0 && w >= 7) {
             for (size_t i = 3; i + 1 < q.size(); i += 3) {
-                q[i] = 6;
+                q[i] = def.lateGuest;
             }
         }
     }

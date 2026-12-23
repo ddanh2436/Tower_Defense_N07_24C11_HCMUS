@@ -4,3 +4,7 @@ MAP_3,Đồng Quê,data/map3.txt
 MAP_4,Dinh Thự,data/map4.txt
 MAP_5,Rừng Sương,data/map5.txt
 MAP_6,Đỉnh Tuyết,data/map6.txt
+MAP_7,Tiền Đồn,data/map7.txt
+MAP_8,Cảng Đêm,data/map8.txt
+MAP_9,Đầm Lầy,data/map9.txt
+MAP_10,Núi Lửa,data/map10.txt

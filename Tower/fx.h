@@ -12,7 +12,7 @@ public:
     using C = sf::Color;
     using RT = sf::RenderTarget;
 
-    enum Weather { CLEAR, LEAVES, SNOW, RAIN };
+    enum Weather { CLEAR, LEAVES, SNOW, RAIN, DUST };
 
     struct Light {
         V p;
@@ -66,6 +66,17 @@ public:
     void coin(V from);
     void cross(V p);
     void drawCoins(RT& t);
+    // ---- khi tai
+    void tracer(V a, V b);                // vet dan sung xoay, tu nong sung toi dich
+    void gunFlash(V p, V dir);            // lua dau nong, vo dan vang ra
+    void chips(V p, V dir);               // dan nho trung vo thep
+    void missileTrail(V p, V dir);        // khoi trang
+    void launch(V p, V dir, float s);     // phut khoi: ong coi, ong phong
+    void blast(V p, float r);             // no nho, gon hon explode()
+    void echo(V p, float r);              // tieng vong cua loa
+    void jam(V p, float r);               // song nhieu do
+    void streak(V a, V b, C c);           // vet chi duong tu nut ky nang toi cho roi
+    void wreck(V p, float s);             // may vo: lua, khoi den, manh thep
 
     int coinsArrived() {
         const int n = _arrived;

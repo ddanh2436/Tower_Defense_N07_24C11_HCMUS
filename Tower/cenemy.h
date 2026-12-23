@@ -46,7 +46,9 @@ public:
 
     Zone zoneFrom(const sf::Vector2f& source) const;
 
-    int armourAt(Zone z) const { return z == FRONT ? _armour : z == BACK ? _armourBack : (_armour + _armourBack) / 2; }
+    int armourAt(Zone z) const {
+        return armourNow >= 0 ? armourNow : z == FRONT ? _armour : z == BACK ? _armourBack : (_armour + _armourBack) / 2;
+    }
 
     // Hoi Chuong: di nguoc lai trong 'seconds'. false = mien chuong.
     bool ring(float seconds);
@@ -97,11 +99,24 @@ public:
     // Giua thanh mau tren dau; chu bay dat phia tren moc nay.
     float barY() const;
 
-    float hitRadius() const { return _big ? 38.f : 22.f; }
+    float hitRadius() const { return _big ? 38.f : _mid ? 28.f : 22.f; }
 
     sf::Vector2f bodyCentre() const { return _currentPosition.toVector2f() + sf::Vector2f(0, _flying ? -22.f : 2.f); }
 
     float skill = 0; // dong ho ky nang rieng (hoi mau, dam dat)
+    // Ba gia tri duoi do cgame::zoneAndSkill dat lai moi buoc theo vung cua ban do va 'skill', nen khong can luu.
+    bool hidden = false; // trong ham hoac lan duoi bun: khong nham, khong trung don
+    float drag = 1;      // he so toc do; 0 = dung yen
+    int armourNow = -1;  // >= 0: giap moi phia, thay cho giap goc
+    int aimTower = -1;   // Phao Dai Xich: tru dang bi ngam
+    float aimT = 0;
+
+    bool canHit() const { return isAlive() && !hidden; }
+
+    bool canRing() const { return isAlive() && !_bellProof && _immune <= 0; }
+
+    sf::Vector2f ahead(float seconds) const; // cho dung sau chung do giay neu cu di nhu bay gio
+    void renderGhost(sf::RenderTarget& t);   // bong mo qua noc ham, mat bun
     int getArmour() const;
     int getLivesCost() const;
     const std::string& getName() const;
@@ -126,7 +141,10 @@ private:
     std::vector<float> _cum; // quang duong cong don toi tung diem re
     float _travelled = 0, _reverse = 0, _reverseMax = 0, _immune = 0, _slowT = 0, _slowK = 0, _flash = 0;
     int _armourBack = 0, _kind = 0;
-    bool _flying = false, _bellProof = false, _big = false;
+    float _lane = 0; // lech khoi tim duong: quai nho cua ban do moi di hai hang, do chong len nhau
+    bool _flying = false, _bellProof = false, _big = false, _mid = false, _bossy = false;
+    float velocity() const; // px moi giay doc duong, am khi di lui
+    sf::Vector2f at(float d) const;
     sf::Vector2f _heading{ 1, 0 };
     void updateMovement(sf::Time deltaTime);
     void setAnimation(EnemyState state, MovementDirection direction);
@@ -134,6 +152,7 @@ private:
 
     int _id;
     static int _nextId;
+    friend struct Harness;
 
     cgame* _gameInstance;
     sf::Sprite _sprite;

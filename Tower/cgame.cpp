@@ -3,6 +3,7 @@
 #include "SoundManager.h"
 #include "TextureManager.h"
 #include "cnewtowers.h"
+#include "mapdata.h"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -22,6 +23,8 @@ cgame::cgame() : _rng(std::random_device{}()) {
     setupEnemyTypes();
     setupTowerTypes();
     setupNewTypes();
+    setupArms();
+    setupWild();
     for (auto& b : _towerBlueprints) {
         for (auto& d : b.second) {
             _towerPaths.insert({ d.build_texturePath, d.attack_texturePath, d.idle_texturePath });
@@ -41,7 +44,7 @@ void cgame::loadMap(const std::string& mapId, const std::string& file) {
     _map = new cmap(file, mapId);
     _groundReady = false;
     const std::string& w = _map->weather;
-    fx.weather = w == "rain" ? Fx::RAIN : w == "leaves" ? Fx::LEAVES : w == "snow" ? Fx::SNOW : Fx::CLEAR;
+    fx.weather = w == "rain" ? Fx::RAIN : w == "leaves" ? Fx::LEAVES : w == "snow" ? Fx::SNOW : w == "dust" ? Fx::DUST : Fx::CLEAR;
 }
 
 void cgame::resetGame() {
@@ -60,7 +63,8 @@ void cgame::resetGameStats() {
     const Progress& pr = progress();
     _maxLives = _lives = 15 + pr.val(UP_LIVES);
     capLives();
-    _money = (_currentMapId == "MAP_4" ? 400 : _currentMapId > "MAP_4" ? 320 : 260) + pr.val(UP_GOLD);
+    _money = mapDef(_currentMapId).gold + pr.val(UP_GOLD);
+    _kit = mapDef(_currentMapId).kit;
     _am = 50.f + pr.val(UP_AM);
     fx.calm = pr.reduceFx;
     _currentWave = _enemiesPerWave = _enemiesSpawnedThisWave = _enemiesDefeated = _speedStep = _eventDoneWave = 0;
@@ -73,7 +77,10 @@ void cgame::resetGameStats() {
     _fireCd = _bolt = _leakT = _denyT = _bannerT = _goldShake = _heartShake = _goldBump = _sellArm = 0;
     _leaks.clear();
     _bellsUsed = 0;
-    _cast = NONE;
+    _lavaT = 0;
+    for (int i = 0; i < 4; ++i) {
+        _castShake[i] = _castGlow[i] = 0;
+    }
     _event = EV_NONE;
     _eventChoices.clear();
     _placing.clear();
@@ -86,6 +93,9 @@ void cgame::resetGameStats() {
     _floats.clear();
     _pendingSpawns.clear();
     _strikes.clear();
+    _shells.clear();
+    _mines.clear();
+    _echoes.clear();
     _spawnQueue.clear();
     _pendingWaveQueue.clear();
     _pendingWaveNumber = -1;
@@ -376,7 +386,7 @@ void cgame::addEnemy(int type, float hpK, float at) {
     if (_event == EV_FOG) {
         t.moneyValue = t.moneyValue * 5 / 4;
     }
-    _enemies.emplace_back(this, t, type, _map->getEnemyPath());
+    _enemies.emplace_back(this, t, type, t.flying ? _map->getAirPath() : _map->getEnemyPath());
     if (at > 0) {
         _enemies.back().setTravelled(at);
     }
@@ -397,8 +407,18 @@ void cgame::spawnEnemy() {
     }
     if (!_enemies.empty()) {
         // Con cham thi gian ra, khoi dinh cuc.
-        const float gap = (_enemies.back().hitRadius() > 30 ? 90.f : 54.f) / _enemies.back().pace();
-        _spawnInterval = sf::seconds(std::max(std::max(.45f, 1.3f - _currentWave * .06f), gap));
+        float gap = _enemies.back().hitRadius() > 30 ? 90.f : 54.f;
+        // Quai cua ban do moi: du cho cho ca con nay lan con ke, khung to thi cach xa.
+        const size_t k = _enemiesSpawnedThisWave;
+        const int next = k < _spawnQueue.size() ? _spawnQueue[k] : t;
+        if (std::max(t, next) >= foe::TROOPER) {
+            auto half = [&](int i) {
+                const int f = i < 0 ? 0 : _availableEnemyTypes[i].frameSize.x;
+                return f > 64 ? 85.f : f > 48 ? 60.f : 24.f;
+            };
+            gap = half(t) + half(next);
+        }
+        _spawnInterval = sf::seconds(std::max(std::max(.45f, 1.3f - _currentWave * .06f), gap / _enemies.back().pace()));
     }
 }
 
@@ -414,7 +434,6 @@ void cgame::offerEvent() {
     }
     std::shuffle(v.begin(), v.end(), _rng);
     _eventChoices.assign(v.begin(), v.begin() + 2);
-    _cast = NONE;
     _placing.clear();
 }
 
@@ -455,10 +474,16 @@ void cgame::gainAm(float v) {
 void cgame::say(V p, const std::string& s, C c, int size, int icon, int gold) {
     FloatingText f{ s, p, c, .95f, size, icon, s, 1, gold };
     // Cung luc, sat nhau, cung noi dung thi gop lai: "miễn ×4", "172 ×5"; tien thuong thi cong don.
+    // Nhan "chặn", "giáp" chi giu cai moi nhat: ca hang tru ban vao giap thi mot nhan la du.
+    const bool shield = icon == I_SHIELD;
     const auto old = std::find_if(_floats.begin(), _floats.end(), [&](const FloatingText& q) {
-        return q.t > .6f && len(q.p - p) < 150 && (gold ? q.gold > 0 : !q.gold && q.base == s);
+        return len(q.p - p) < 150 && (shield ? q.icon == I_SHIELD : q.t > .6f) &&
+               (shield || (gold ? q.gold > 0 : !q.gold && q.base == s));
     });
-    if (old != _floats.end()) {
+    if (old != _floats.end() && shield) {
+        f.p = old->p;
+    }
+    else if (old != _floats.end()) {
         f.n += old->n;
         f.gold += old->gold;
         f.p = old->p;
@@ -515,8 +540,8 @@ void cgame::lackGold(int cost) {
     deny("Thiếu " + std::to_string(cost - _money) + " vàng");
 }
 
-bool cgame::damageEnemy(cenemy& e, int dmg, const V* from, bool ignoreArmour, float armourK) {
-    if (!e.isAlive()) {
+bool cgame::damageEnemy(cenemy& e, int dmg, const V* from, bool ignoreArmour, float armourK, bool quiet) {
+    if (!e.canHit()) {
         return false;
     }
     const auto z = from ? e.zoneFrom(*from) : cenemy::SIDE_ZONE;
@@ -528,7 +553,9 @@ bool cgame::damageEnemy(cenemy& e, int dmg, const V* from, bool ignoreArmour, fl
         dmg += dmg * progress().val(UP_BACK) / 100;
     }
     const int eff = ignoreArmour ? dmg : std::max(1, dmg - ar);
-    if (from && !ignoreArmour) {
+    if (quiet) { // dan lien thanh: chi hien so o vien trung cuoi loat
+    }
+    else if (from && !ignoreArmour) {
         const bool shelled = e.armourAt(cenemy::FRONT) != e.armourAt(cenemy::BACK);
         if (ar * 3 >= dmg) {
             fx.blocked(b, d);
@@ -562,7 +589,13 @@ void cgame::onEnemyKilled(cenemy& e) {
     const int r = e.getMoneyValue();
     _money += r;
     _enemiesDefeated++;
-    gainAm(5);
+    int horn = 0; // Loa Vong gan nhat an them Am
+    for (auto& t : _towers) {
+        if (t->getTypeId() == "SpeakerTower" && !t->isSold() && len(t->getPosition() - e.getPosition()) <= t->range()) {
+            horn = std::max(horn, t->getLevel());
+        }
+    }
+    gainAm(5.f + horn);
     const V b = e.bodyCentre();
     say({ b.x, e.barY() - 22 }, "+" + std::to_string(r), ui::YELLOW, 32, -1, r);
     fx.coin(b);
@@ -573,10 +606,12 @@ void cgame::onEnemyKilled(cenemy& e) {
     }
     fx.poof(b, _availableEnemyTypes[e.getTypeIndex()].color);
     if (e.getKind() == EnemyType::SPLITTER) {
+        const EnemyType& kind = _availableEnemyTypes[e.getTypeIndex()];
         for (int k = 0; k < 2; ++k) {
-            _pendingSpawns.push_back({ 3, std::max(1.f, e.travelled() - 14 + k * 28), .5f });
+            _pendingSpawns.push_back({ kind.child, std::max(1.f, e.travelled() - 14 + k * 28), kind.childK });
         }
     }
+    onMachineKilled(e);
     if (e.hitRadius() > 30) {
         fx.shake(6);
         fx.poof(b, C(188, 173, 159, 200));
@@ -587,8 +622,9 @@ void cgame::onEnemyKilled(cenemy& e) {
 void cgame::applySplashDamage(const V& c, float r, int dmg, int skip, bool ignore, bool air) {
     if (r > 0) {
         for (auto& e : _enemies) {
-            if (e.isAlive() && e.getId() != skip && (air || !e.isFlying()) && len(e.getPosition() - c) <= r) {
-                damageEnemy(e, dmg, nullptr, ignore);
+            if (e.canHit() && e.getId() != skip && (air || !e.isFlying()) && len(e.getPosition() - c) <= r) {
+                // Chi Mua Lua bo qua giap; Than Lan Than chiu lua nen an nua.
+                damageEnemy(e, ignore && e.getKind() == EnemyType::LAVAPROOF ? dmg / 2 : dmg, nullptr, ignore);
             }
         }
     }
@@ -608,7 +644,7 @@ void cgame::zapChain(V muzzle, V tower, cenemy* t, int dmg, int jumps, int level
         t = nullptr;
         float best = 125;
         for (auto& e : _enemies) {
-            if (e.isAlive() && !hit.count(e.getId())) {
+            if (e.canHit() && !hit.count(e.getId())) {
                 const float d = len(e.bodyCentre() - from);
                 if (d < best) {
                     best = d;
@@ -628,12 +664,15 @@ void cgame::updateBullets(sf::Time dt) {
         if (b.getTargetId() != -1) {
             for (auto& e : _enemies) {
                 if (e.getId() == b.getTargetId()) {
-                    if (e.isAlive()) {
+                    if (e.canHit()) {
                         b.steerTowards(e.bodyCentre(), dt);
                     }
                     break;
                 }
             }
+        }
+        if (b.kind == cbullet::MISSILE) {
+            retarget(b);
         }
         b.update(dt);
         const V p = b.getPosition();
@@ -653,6 +692,9 @@ void cgame::updateBullets(sf::Time dt) {
         else if (b.kind == cbullet::ICE) {
             fx.iceTrail(p);
         }
+        else if (b.kind == cbullet::MISSILE) {
+            fx.missileTrail(p, b.dir());
+        }
         else {
             fx.boltTrail(b.trail, p); // noi tu diem ve truoc nen vet lien net
             b.trail = p;
@@ -667,7 +709,7 @@ void cgame::handleCollisions() {
         }
         const V p = b.getPosition();
         for (auto& e : _enemies) {
-            if (!e.isAlive() || (b.kind == cbullet::SHELL && e.isFlying())) {
+            if (!e.canHit() || (b.kind == cbullet::SHELL && e.isFlying())) {
                 continue;
             }
             const V c = e.bodyCentre();
@@ -699,12 +741,17 @@ void cgame::handleCollisions() {
             if (b.kind == cbullet::ICE) {
                 fx.iceHit(c, b.getSplashRadius());
                 for (auto& q : _enemies) {
-                    if (q.isAlive() &&
+                    if (q.canHit() &&
                         (q.getId() == id || len(q.getPosition() - e.getPosition()) <= b.getSplashRadius())) {
                         q.slow(b.slowK, b.slowT);
                     }
                 }
                 damageEnemy(e, b.getDamage(), &b.origin);
+            }
+            else if (b.kind == cbullet::MISSILE) { // dau dan nho: quai bo chi an nua
+                fx.blast(c, 34);
+                damageEnemy(e, e.isFlying() ? b.getDamage() : b.getDamage() / 2, &b.origin);
+                soundEvery("assets/new/sfx_blast.wav", 45, .07f);
             }
             else if (b.kind == cbullet::SHELL) {
                 fx.explode(c, b.getSplashRadius());
@@ -727,35 +774,148 @@ bool cgame::castReady(Cast c) const {
                       : c == FIRE && _fireCd <= 0;
 }
 
-void cgame::armCast(Cast c) {
-    if (_cast == c) {
-        _cast = NONE;
-        return;
+float cgame::castRadius(Cast c) const {
+    return c == BELL ? BELL_R * (1 + progress().val(UP_RADIUS) / 100.f) : c == HUM ? HUM_R : FIRE_R;
+}
+
+// Dang gia bao nhieu neu dung ky nang tai p; n = so muc tieu that su an.
+float cgame::castWorth(Cast c, V p, int* n) const {
+    const float r = castRadius(c), burn = std::max(1.f, (float)fireDamage());
+    float k = 0;
+    int m = 0;
+    if (c == HUM) {
+        for (auto& t : _towers) {
+            if (len(t->getPosition() - p) <= r && !t->isBusy()) {
+                ++m;
+                k += t->stun > 0 ? 4 : t->getCurrentState() == cbasictower::ATTACKING ? 2.f : .1f;
+            }
+        }
     }
+    else {
+        for (auto& e : _enemies) {
+            if (len(e.getPosition() - p) > r || !(c == BELL ? e.canRing() && !jammed(e) : e.canHit())) {
+                continue;
+            }
+            ++m;
+            k += c == FIRE ? std::min(1.f, .15f + e.getHealth() / burn) : _availableEnemyTypes[e.getTypeIndex()].boss ? 3.f : 1.f;
+        }
+    }
+    if (n) {
+        *n = m;
+    }
+    return k;
+}
+
+bool cgame::overHud(V p) const {
+    auto in = [&](const sf::FloatRect& r) { return r.contains(p); };
+    return !sf::FloatRect(0, 0, 1920, 1080).contains(p) || std::any_of(_hud.begin(), _hud.end(), in);
+}
+
+// Con tro dang chi vao cho co muc tieu thi nghe nguoi choi; khong thi tu tim cho dong nhat, bang nhau thi gan cong nhat.
+bool cgame::castSpot(Cast c, bool atCursor, V& p) const {
+    if (atCursor && !overHud(_in.m) && castWorth(c, _in.m) > 0) {
+        p = _in.m;
+        return true;
+    }
+    float best = 0;
+    auto tryAt = [&](V q, float tie) {
+        const float k = castWorth(c, q);
+        if (k > 0 && k + tie > best) {
+            best = k + tie;
+            p = q;
+        }
+    };
+    if (c == HUM) {
+        for (auto& t : _towers) {
+            tryAt(t->getPosition(), 0);
+        }
+        return best >= 2; // khong tru nao dang ban hay te liet thi giu Am lai
+    }
+    for (auto& e : _enemies) {
+        if (e.isAlive()) {
+            tryAt(e.getPosition(), std::min(.5f, e.travelled() * 1e-4f));
+        }
+    }
+    return best > 0;
+}
+
+void cgame::quickCast(Cast c, bool atCursor) {
     if (!castReady(c)) {
+        _castShake[c] = .4f;
+        SoundManager::playSoundEffect("assets/new/sfx_deny.wav", 45);
         deny(c == FIRE             ? "Mưa Lửa còn " + std::to_string(int(_fireCd) + 1) + " giây"
              : _event == EV_SILENT ? "Đêm Lặng: không gõ được chuông"
                                    : "Thiếu " + std::to_string((c == BELL ? 100 : 60) - int(_am)) + " Âm");
         return;
     }
-    _cast = c;
-    _placing.clear();
-    _selected = nullptr;
+    V p;
+    if (!castSpot(c, atCursor, p)) {
+        _castShake[c] = .4f;
+        SoundManager::playSoundEffect("assets/new/sfx_deny.wav", 45);
+        const bool any = std::any_of(_enemies.begin(), _enemies.end(), [](const cenemy& e) { return e.isAlive(); });
+        deny(c == HUM    ? "Chưa trụ nào đang bắn, giữ Âm lại"
+             : !any      ? "Chưa có quái trên đường"
+             : c == BELL ? "Không con nào nghe được chuông lúc này"
+                         : "Quái đang nấp, chưa trúng được");
+        return;
+    }
+    int n = 0;
+    castWorth(c, p, &n);
+    castAt(c, p);
+    _castGlow[c] = .35f;
+    // Tren mep vong, de khong che con nao dang quay dau.
+    say({ p.x, p.y - castRadius(c) - 26 }, c == HUM ? std::to_string(n) + " trụ" : "Trúng " + std::to_string(n) + " quái",
+        ui::CREAM, 34, c == BELL ? I_BELL : c == HUM ? I_HUM : I_METEOR);
+    if (p != _in.m) { // vet sang tu nut toi cho roi, de mat tim ra ngay
+        fx.streak({ 84.f + (c - 1) * 110, 980 }, p,
+                  c == BELL  ? C(255, 214, 120)
+                  : c == HUM ? C(140, 240, 180)
+                             : C(255, 150, 70));
+    }
+}
+
+// Mot tieng chuong: moi con trong vong quay dau.
+void cgame::ringBell(V p, float r, bool tell) {
+    std::vector<bool> deaf; // xet nhieu song truoc: Pha Song quay dau trong chinh tieng nay van che duoc dong bon
+    for (auto& e : _enemies) {
+        deaf.push_back(jammed(e));
+    }
+    int jams = 0;
+    for (size_t i = 0; i < _enemies.size(); ++i) {
+        cenemy& e = _enemies[i];
+        if (!e.isAlive() || len(e.getPosition() - p) > r) {
+            continue;
+        }
+        if (deaf[i]) {
+            ++jams;
+        }
+        else if (!e.ring(3) && tell) {
+            say({ e.getPosition().x, e.barY() - 22 }, "miễn", ui::DIM, 32, I_MUTE);
+        }
+    }
+    for (auto& e : _enemies) { // mot nhan cho ca dam, dat o chiec xe gay nhieu
+        if (jams && tell && e.isAlive() && e.getKind() == EnemyType::JAMMER && len(e.getPosition() - p) <= r + 130) {
+            say({ e.getPosition().x, e.barY() - 22 }, "nhiễu sóng ×" + std::to_string(jams), ui::DIM, 32, I_JAM);
+            break;
+        }
+    }
 }
 
 void cgame::castAt(Cast c, V p) {
     if (!castReady(c)) {
         return;
     }
-    _cast = NONE;
     if (c == BELL) {
         _am -= 100;
-        const float r = BELL_R * (1 + progress().val(UP_RADIUS) / 100.f);
+        const float r = castRadius(BELL);
         fx.bell(p, r);
         SoundManager::playSoundEffect("assets/new/sfx_bell.wav");
-        for (auto& e : _enemies) {
-            if (e.isAlive() && len(e.getPosition() - p) <= r && !e.ring(3)) {
-                say({ e.getPosition().x, e.barY() - 22 }, "miễn", ui::DIM, 32, I_MUTE);
+        ringBell(p, r, true);
+        float t = .35f;
+        for (auto& q : _towers) { // Loa Vong nhai lai tieng chuong, cai nay noi cai kia
+            if (q->getTypeId() == "SpeakerTower" && !q->isBusy() && q->stun <= 0) {
+                _echoes.push_back({ q->getPosition(), q->range(), t });
+                t += .12f;
             }
         }
         ++_bellsUsed;
@@ -787,11 +947,14 @@ void cgame::castAt(Cast c, V p) {
 
 // ===================================================================== cap nhat
 void cgame::updateEnemies(float dt) {
+    const bool burn = stepLava(dt);
     for (auto& e : _enemies) {
         if (!e.isActive()) {
             continue;
         }
         e.update(sf::seconds(dt));
+        zoneAndSkill(e, dt, burn);
+        machineSkill(e, dt);
         if (e.isAlive() && e.getKind() == EnemyType::HEALER && !e.isReversed() && (e.skill += dt) > 1.5f) {
             e.skill = 0;
             bool any = false;
@@ -872,7 +1035,8 @@ void cgame::update(sf::Time real) {
     }
     const float rdt = std::max(0.f, std::min(.1f, real.asSeconds()));
     _time += rdt;
-    for (float* t : { &_leakT, &_denyT, &_goldShake, &_heartShake, &_goldBump, &_sellArm }) {
+    for (float* t : { &_leakT, &_denyT, &_goldShake, &_heartShake, &_goldBump, &_sellArm, &_castShake[BELL],
+                      &_castShake[HUM], &_castShake[FIRE], &_castGlow[BELL], &_castGlow[HUM], &_castGlow[FIRE] }) {
         *t = std::max(0.f, *t - rdt);
     }
     if (fx.coinsArrived()) {
@@ -906,7 +1070,7 @@ void cgame::update(sf::Time real) {
 void cgame::stormStrike() {
     std::vector<cenemy*> v;
     for (auto& e : _enemies) {
-        if (e.isAlive()) {
+        if (e.canHit()) {
             v.push_back(&e);
         }
     }
@@ -955,6 +1119,7 @@ void cgame::step(float dt) {
     for (auto& s : _strikes) {
         if ((s.t -= dt) <= 0) {
             applySplashDamage(s.p, FIRE_R, fireDamage(), -1, true, true);
+            kindleLava(s.p, FIRE_R);
         }
     }
     _strikes.erase(std::remove_if(_strikes.begin(), _strikes.end(), [](Strike& s) { return s.t <= 0; }),
@@ -987,6 +1152,7 @@ void cgame::step(float dt) {
         }
     }
     updateEnemies(dt);
+    stepArms(dt);
     if (_isGameOver) {
         return;
     }
@@ -1032,7 +1198,6 @@ void cgame::selectTowerToBuild(const std::string& t) {
         return;
     }
     _placing = t;
-    _cast = NONE;
     _selected = nullptr;
 }
 
@@ -1066,7 +1231,7 @@ void cgame::upgradeSelected() {
     _money -= c;
     _selected->upgrade();
     fx.levelUp(_selected->getPosition());
-    SoundManager::playSoundEffect("assets/tower_upgrade.ogg");
+    SoundManager::playSoundEffect(_selected->paidLevel() > 2 ? "assets/new/sfx_up3.wav" : "assets/new/sfx_up2.wav");
 }
 
 // Bam lan dau chi hoi "Chắc chưa?", bam lan hai trong 2,5 giay moi ban.
@@ -1099,8 +1264,7 @@ bool cgame::cancelPendingAction() {
         chooseEvent(-1);
         return true;
     }
-    const bool had = _cast != NONE || !_placing.empty() || _selected || !_instructionsDismissed;
-    _cast = NONE;
+    const bool had = !_placing.empty() || _selected || !_instructionsDismissed;
     _placing.clear();
     _selected = nullptr;
     _instructionsDismissed = true;
@@ -1141,6 +1305,10 @@ void cgame::handleKey(sf::Keyboard::Key k) {
         }
         return;
     }
+    if (!_instructionsDismissed && (k == sf::Keyboard::Q || k == sf::Keyboard::W || k == sf::Keyboard::R)) {
+        _instructionsDismissed = true; // the mo man con mo: chi dong the, chua ra chieu
+        return;
+    }
     if (k == sf::Keyboard::N) {
         requestNextWave();
     }
@@ -1148,16 +1316,16 @@ void cgame::handleKey(sf::Keyboard::Key k) {
         cycleSpeed();
     }
     else if (k == sf::Keyboard::Q) {
-        armCast(BELL);
+        quickCast(BELL, true);
     }
     else if (k == sf::Keyboard::W) {
-        armCast(HUM);
+        quickCast(HUM, true);
     }
     else if (k == sf::Keyboard::R) {
-        armCast(FIRE);
+        quickCast(FIRE, true);
     }
     else if (k >= sf::Keyboard::Num1 && k <= sf::Keyboard::Num5) {
-        selectTowerToBuild(towerOrder()[k - sf::Keyboard::Num1]);
+        selectTowerToBuild(towerOrder(_kit)[k - sf::Keyboard::Num1]);
     }
     else if (k == sf::Keyboard::U) {
         upgradeSelected();
@@ -1187,10 +1355,6 @@ void cgame::handleClick() {
         }
     }
     const sf::Vector2i cell = _map->getGridCoordinates(_in.m);
-    if (_cast != NONE) {
-        castAt(_cast, _in.m);
-        return;
-    }
     if (!_placing.empty()) {
         if (!tryBuild(_placing, cell)) {
             const int c = towerCost(_placing);
@@ -1246,49 +1410,60 @@ void cgame::chevron(sf::RenderTarget& t, V p, V d, float s, C c) {
 }
 
 void cgame::renderPath(sf::RenderTarget& t) {
-    const auto& path = _map->getEnemyPath();
     const bool place = !_placing.empty();
-    if (path.size() < 2 || (!place && _waveInProgress)) {
+    if (!place && _waveInProgress) {
         return;
     }
     V tower;
     float R = 0;
-    bool ok = false;
+    bool ok = false, air = true;
     if (place) {
         const sf::Vector2i c = _map->getGridCoordinates(_in.m);
         tower = _map->getPixelPosition((float)c.y, (float)c.x, PositionContext::TowerPlacement).toVector2f();
         R = _towerBlueprints.at(_placing)[0].range;
         ok = canBuildAt(c);
+        air = towerInfo(_placing).air;
     }
-    const float gap = place ? 48.f : 96.f;
-    float at = place ? 24 : std::fmod(_time * 80, gap), done = 0;
-    for (size_t i = 1; i < path.size(); ++i) {
-        const V a = path[i - 1].toVector2f(), b = path[i].toVector2f();
-        const float l = len(b - a);
-        if (l < 1) {
-            continue;
-        }
-        const V d = (b - a) / l;
-        for (; at < done + l; at += gap) {
-            const V p = a + d * (at - done);
-            C c(255, 240, 205, 215);
-            float s = 24;
-            if (place) {
-                const V q = tower - p;
-                const float k = len(q);
-                if (!ok || k > R || k < 1) {
-                    c = C(200, 206, 226, 90);
-                    s = 16;
-                }
-                else {
-                    const float dot = (q.x * d.x + q.y * d.y) / k;
-                    s = 26;
-                    c = dot < -.45f ? C(255, 205, 70) : dot > .45f ? C(120, 170, 240) : C(241, 246, 240, 220);
-                }
+    const float gap = place ? 48.f : 96.f, R0 = place ? _towerBlueprints.at(_placing)[0].minRange : 0;
+    auto draw = [&](const std::vector<cpoint>& path, bool sky) {
+        float at = place ? 24 : std::fmod(_time * 80, gap), done = 0;
+        for (size_t i = 1; i < path.size(); ++i) {
+            const V a = path[i - 1].toVector2f(), b = path[i].toVector2f();
+            const float l = len(b - a);
+            if (l < 1) {
+                continue;
             }
-            chevron(t, p, d, s, c);
+            const V d = (b - a) / l;
+            for (; at < done + l; at += gap) {
+                const V p = a + d * (at - done);
+                C c = sky ? C(120, 226, 255, 215) : C(255, 240, 205, 215);
+                float s = 24;
+                if (place) {
+                    const V q = tower - p;
+                    const float k = len(q);
+                    if (!ok || k > R || k < std::max(1.f, R0) || (sky && !air) || (!sky && _map->zoneAt(p) == cmap::TUNNEL)) {
+                        c = sky ? C(150, 200, 226, 90) : C(200, 206, 226, 90);
+                        s = 16;
+                    }
+                    else {
+                        const float dot = (q.x * d.x + q.y * d.y) / k;
+                        s = 26;
+                        c = sky           ? C(120, 226, 255)
+                            : dot < -.45f ? C(255, 205, 70)
+                            : dot > .45f  ? C(120, 170, 240)
+                                          : C(241, 246, 240, 220);
+                    }
+                }
+                chevron(t, p, d, s, c);
+            }
+            done += l;
         }
-        done += l;
+    };
+    draw(_map->getEnemyPath(), false);
+    // Tuyen bay rieng: hien khi dot ke co quai bay, hoac khi dang dat tru.
+    if (_map->hasAirPath() && (place || std::any_of(_pendingWaveQueue.begin(), _pendingWaveQueue.end(),
+                                                    [&](int k) { return _availableEnemyTypes[k].flying; }))) {
+        draw(_map->getAirPath(), true);
     }
 }
 
@@ -1306,6 +1481,7 @@ void cgame::renderWorld() {
         _ground.display();
     }
     t.draw(sf::Sprite(_ground.getTexture()), sf::BlendNone);
+    renderZones(t);
     fx.ground(t);
     if (_placing.empty()) {
         renderPath(t);
@@ -1344,22 +1520,49 @@ void cgame::renderWorld() {
         float y;
         cenemy* e;
         cbasictower* t;
+        const cmap::Top* top;
     };
 
     std::vector<D> v;
     for (auto& e : _enemies) {
-        v.push_back({ e.getRenderDepth() + (e.isFlying() ? 40.f : 0), &e, nullptr });
+        float y = e.getRenderDepth();
+        if (e.isFlying()) {
+            y += 40;
+            for (auto& q : _map->tops) { // bay tren noc ham, khong chui xuong duoi
+                const float x = e.getPosition().x - q.p.x;
+                y = x > -60 && x < ui::tex(q.png).getSize().x * 2 + 60 ? std::max(y, q.y + 1) : y;
+            }
+        }
+        v.push_back({ y, &e, nullptr, nullptr });
     }
     for (auto& q : _towers) {
-        v.push_back({ q->getPosition().y + 8, nullptr, q.get() });
+        v.push_back({ q->getPosition().y + 8, nullptr, q.get(), nullptr });
     }
+    for (auto& q : _map->tops) {
+        v.push_back({ q.y, nullptr, nullptr, &q });
+    }
+    renderArms(t, true);
     std::stable_sort(v.begin(), v.end(), [](const D& a, const D& b) { return a.y < b.y; });
     for (auto& d : v) {
-        d.e ? d.e->render(t) : d.t->render(t);
+        if (d.top) {
+            sf::Sprite s(ui::tex(d.top->png));
+            s.setPosition(d.top->p);
+            s.setScale(2, 2);
+            t.draw(s);
+        }
+        else {
+            d.e ? d.e->render(t) : d.t->render(t);
+        }
+    }
+    for (auto& e : _enemies) {
+        if (e.hidden && e.isAlive()) {
+            e.renderGhost(t);
+        }
     }
     for (auto& b : _bullets) {
         b.render(t);
     }
+    renderArms(t, false);
     fx.draw(t);
     renderLight();
     renderFog();
@@ -1396,25 +1599,14 @@ void cgame::renderLight() {
         }
         for (auto& e : _enemies) {
             if (e.isAlive()) {
-                const int k = e.getTypeIndex();
-                if (k == 10) {
-                    L.push_back({ e.bodyCentre() - V(0, 26), 95, C(255, 170, 90, 190) });
-                }
-                else if (k == 11) {
-                    L.push_back({ e.bodyCentre(), 120, C(170, 235, 90, 190) });
-                }
-                else {
-                    L.push_back({ e.bodyCentre(), e.hitRadius() * 3.4f, C(178, 176, 182, 190) });
-                }
+                const EnemyType& k = _availableEnemyTypes[e.getTypeIndex()];
+                L.push_back({ e.bodyCentre() - V(0, k.lightR > 0 && k.flying ? 26.f : 0.f),
+                              k.lightR > 0 ? k.lightR : e.hitRadius() * 3.4f, k.light });
             }
         }
         for (auto& q : _towers) {
-            const auto id = q->getTypeId();
             L.push_back({ q->muzzle(), 110.f + q->getLevel() * 12,
-                          q->haste > 0         ? C(150, 255, 190, 230)
-                          : id == "IceTower"   ? C(110, 190, 255, 200)
-                          : id == "TeslaTower" ? C(140, 160, 255, 190)
-                                               : C(255, 190, 120, 160) });
+                          q->haste > 0 ? C(150, 255, 190, 230) : towerInfo(q->getTypeId()).light });
         }
         for (auto& b : _bullets) {
             if (b.kind != cbullet::ARROW) {
@@ -1513,6 +1705,9 @@ void cgame::overlayMarks(sf::RenderTarget& t) {
     for (auto& e : _enemies) {
         e.renderHealthBar(t);
     }
+    // Du Am thi danh dau san nhung con se quay dau neu bam Q ngay luc nay.
+    const bool bell = castReady(BELL) && _placing.empty() && !overHud(_in.m);
+    const float R = castRadius(BELL);
     for (auto& e : _enemies) {
         if (e.isAlive()) {
             const V p = e.bodyCentre() + V(0, -52);
@@ -1522,9 +1717,9 @@ void cgame::overlayMarks(sf::RenderTarget& t) {
                              C(255, 255, 255, sf::Uint8(255 * std::min(1.f, 3 - e.reversedFor() * 6))));
                 }
             }
-            else if (_cast == BELL &&
-                     len(e.getPosition() - _in.m) <= BELL_R * (1 + progress().val(UP_RADIUS) / 100.f)) {
-                ui::icon(t, e.getTypeIndex() == 12 ? I_MUTE : I_ARROW, p.x, p.y - 4, 1);
+            else if (bell && len(e.getPosition() - _in.m) <= R) {
+                const bool ok = e.canRing() && !jammed(e);
+                ui::icon(t, ok ? I_BELL : I_MUTE, p.x, p.y - 4, 1, C(255, 255, 255, ok ? 210 : 150));
             }
         }
     }
@@ -1533,7 +1728,7 @@ void cgame::overlayMarks(sf::RenderTarget& t) {
             ui::icon(t, I_ROOT, q->getPosition().x, q->getPosition().y - 4, 1.5f);
         }
         else if (q->haste > 0) {
-            ui::icon(t, I_FF, q->getPosition().x, q->getPosition().y - 84 + std::sin(_time * 6) * 4, 1.5f,
+            ui::icon(t, I_HUM, q->getPosition().x, q->getPosition().y - 84 + std::sin(_time * 6) * 4, 1.5f,
                      C(170, 255, 190));
         }
     }
@@ -1581,8 +1776,11 @@ void cgame::overlayPlacing(sf::RenderTarget& t) {
     s.setPosition(p);
     s.setColor(ok ? C(255, 255, 255, 200) : C(255, 110, 110, 170));
     t.draw(s);
-    if (_placing == "BallistaTower") {
-        ui::sprite(t, "assets/new/bow1.png", { 0, 0, 72, 72 }, p.x + 6, p.y - 18, 1, s.getColor());
+    if (const char* head = towerInfo(_placing).head) {
+        ui::sprite(t, head + std::string("1.png"), { 0, 0, 72, 72 }, p.x + 6, p.y + d.muzzleY, 1, s.getColor());
+    }
+    if (d.minRange > 0) {
+        dashedCircle(t, p, d.minRange, ui::RED);
     }
     if (!ok) {
         sf::RectangleShape b({ 54, 8 });
@@ -1603,29 +1801,23 @@ void cgame::overlayPlacing(sf::RenderTarget& t) {
     }
 }
 
-// Vung ky nang dang nham va so muc tieu se trung.
-void cgame::overlayCast(sf::RenderTarget& t) {
-    const float r = _cast == BELL ? BELL_R * (1 + progress().val(UP_RADIUS) / 100.f) : _cast == HUM ? HUM_R : FIRE_R;
-    const C c = _cast == BELL ? ui::YELLOW : _cast == HUM ? C(140, 240, 180) : C(255, 160, 90);
-    dashedCircle(t, _in.m, r, c);
+// Re chuot len nut ky nang: vong o dung cho no se roi neu bam, va so muc tieu.
+void cgame::overlayCast(sf::RenderTarget& t, Cast k) {
+    V p;
+    if (!castReady(k) || !castSpot(k, false, p)) {
+        return;
+    }
+    const float r = castRadius(k);
+    const C c = k == BELL ? ui::YELLOW : k == HUM ? C(140, 240, 180) : C(255, 160, 90);
+    dashedCircle(t, p, r, c);
+    dashedCircle(t, p, r - 6, c);
     int n = 0;
-    if (_cast == HUM) {
-        for (auto& q : _towers) {
-            n += len(q->getPosition() - _in.m) <= r;
-        }
-    }
-    else {
-        for (auto& e : _enemies) {
-            if (e.isAlive() && len(e.getPosition() - _in.m) <= r) {
-                n += _cast == FIRE || !(e.getTypeIndex() == 12);
-            }
-        }
-    }
-    const std::string s =
-        (_cast == HUM ? "Vào vòng " : "Trúng ") + std::to_string(n) + (_cast == HUM ? " trụ" : " quái");
-    const float y = _in.m.y + r + 34 > 860 ? _in.m.y - r - 30 : _in.m.y + r + 34, w = ui::width(s, 36);
-    ui::rect(t, { _in.m.x - w / 2 - 12, y - 22, w + 24, 44 }, C(12, 15, 42, 215));
-    ui::text(t, s, _in.m.x, y - 1, 36, c, ui::M);
+    castWorth(k, p, &n);
+    const std::string s = (k == HUM ? "Vào vòng " : "Trúng ") + std::to_string(n) + (k == HUM ? " trụ" : " quái");
+    const float w = ui::width(s, 36), x = std::max(w / 2 + 20, std::min(1900 - w / 2, p.x)),
+                y = p.y + r + 34 > 860 ? p.y - r - 30 : p.y + r + 34;
+    ui::rect(t, { x - w / 2 - 12, y - 22, w + 24, 44 }, C(12, 15, 42, 215));
+    ui::text(t, s, x, y - 1, 36, c, ui::M);
 }
 
 void cgame::renderOverlay(sf::RenderTarget& t) {
@@ -1633,10 +1825,14 @@ void cgame::renderOverlay(sf::RenderTarget& t) {
         renderPath(t); // ve sau lop sang de mui ten truoc/lung doc duoc ban dem
     }
     overlayMarks(t);
+    overlayArms(t);
     overlayGate(t);
     if (_selected) {
         harmonyLinks(t, _selected->getPosition(), _selected->getTypeId());
         dashedCircle(t, _selected->getPosition(), _selected->range(), ui::CREAM);
+        if (_selected->getCurrentLevelData().minRange > 0) {
+            dashedCircle(t, _selected->getPosition(), _selected->getCurrentLevelData().minRange, ui::RED);
+        }
         if (_selected->canUpgrade()) {
             const auto* n = getTowerNextLevelData(_selected->getTypeId(), _selected->getLevel());
             if (n->range > _selected->range()) {
@@ -1647,8 +1843,10 @@ void cgame::renderOverlay(sf::RenderTarget& t) {
     if (!_placing.empty()) {
         overlayPlacing(t);
     }
-    if (_cast != NONE) {
-        overlayCast(t);
+    for (int i = 0; i < 3; ++i) {
+        if (SPELL[i].contains(_in.m)) {
+            overlayCast(t, Cast(i + 1));
+        }
     }
 }
 
@@ -1708,6 +1906,7 @@ bool cgame::saveGame(const std::string& filename) const {
     put("event", _event);
     put("event_done", _eventDoneWave);
     put("fire_cd", _fireCd);
+    put("lava", _lavaT);
     put("bells", _bellsUsed);
     put("lives", _lives);
     put("max_lives", _maxLives);
@@ -1903,6 +2102,11 @@ bool cgame::loadGame(const std::string& filename) {
                 _fireCd = lim(x, 0.f, 60.f);
             }
         }
+        else if (k == "lava") {
+            if (s >> x) {
+                _lavaT = lim(x, 0.f, 16.f);
+            }
+        }
         else if (k == "event") {
             I(_event, EV_NONE, EV_COUNT - 1);
         }
@@ -1999,6 +2203,7 @@ bool cgame::loadGame(const std::string& filename) {
                 q.immune = lim(q.immune, 0.f, 30.f);
                 q.slowT = lim(q.slowT, 0.f, 10.f);
                 q.slowK = lim(q.slowK, 0.f, .9f);
+                q.skill = lim(q.skill, -5.f, 60.f);
                 q.maxHp = lim(q.maxHp, 1.f, 1e8f);
                 q.money = lim(q.money, 0, 99999);
                 _enemies.back().restore(q);
@@ -2035,5 +2240,6 @@ bool cgame::loadGame(const std::string& filename) {
         }
     }
     refreshHarmony();
+    refillMines();
     return true;
 }

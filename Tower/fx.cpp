@@ -155,12 +155,22 @@ void Fx::update(float dt) {
         for (_amb += dt *
                      (weather == RAIN   ? 3400
                       : weather == SNOW ? 26
+                      : weather == DUST ? 34
                                         : 7) *
                      (calm ? .3f : 1.f);
              _amb >= 1; _amb -= 1) {
             const V p(rf(-100, 2000), rf(-60, weather == RAIN ? 1000 : 900));
             if (weather == RAIN) {
                 _beams.push_back({ p, p + V(-14, 58), 0, .1f, C(206, 224, 255, 190), 3, false });
+            }
+            else if (weather == DUST) { // cat bay ngang sat dat, vet dai chay theo gio
+                const float s = rf(300, 520);
+                add({ rf(-300, 1700), p.y }, { s, rf(8, 34) }, rf(1.1f, 2.2f), rf(3, 6), 3, C(255, 226, 170, 130),
+                    C(236, 190, 130, 0));
+                if (rng() % 9 == 0) {
+                    add({ rf(-200, 1500), rf(0, 1080) }, { s * .5f, -6 }, rf(1.5f, 2.6f), 22, 46, C(230, 186, 132, 34),
+                        C(230, 186, 132, 0));
+                }
             }
             else if (weather == SNOW) {
                 add(p, { rf(-34, 6), rf(26, 58) }, rf(3, 6), rf(3, 6), 3, C(255, 255, 255, 220), C(220, 235, 255, 0));
@@ -505,6 +515,91 @@ void Fx::leak(V g) {
     for (int i = 0; i < 26; ++i) {
         add(g, pol(rf(0, PI2), rf(90, 300)), rf(.3f, .6f), 10, 4, C(240, 92, 84), C(120, 20, 30, 0), 120, 2);
     }
+}
+
+// ------------------------------------------------------------------ khi tai
+void Fx::tracer(V a, V b) {
+    const V d = b - a;
+    const float l = std::max(1.f, std::hypot(d.x, d.y)), s = rf(.05f, .35f);
+    // Vien dan sang la mot doan ngan o giua duong bay, khong phai mot tia laser noi hai dau.
+    _beams.push_back({ a + d * s, a + d * std::min(1.f, s + 90 / l + .2f), 0, .07f, C(255, 214, 120, 235), 4, false });
+    _beams.push_back({ a, b, 0, .05f, C(255, 240, 200, 70), 2, false });
+}
+
+void Fx::gunFlash(V p, V d) {
+    light(p, 70, .06f, C(255, 200, 110));
+    add(p + d * 4.f, d * 40.f, .06f, 14, 8, C(255, 240, 180), C(255, 160, 60, 0), 0, 0, true);
+    if (rng() % 3 == 0) {
+        add(p - d * 22.f, V(-d.y, d.x) * rf(40, 90) + V(0, -90), .45f, 5, 4, C(222, 159, 71), C(165, 120, 85, 60), 620);
+    }
+}
+
+void Fx::chips(V p, V d) {
+    for (int i = 0; i < 2; ++i) {
+        add(p + V(rf(-9, 9), rf(-9, 9)), pol(ang(d) + 3.14f + rf(-.8f, .8f), rf(90, 220)), rf(.1f, .2f), 5, 2,
+            C(255, 236, 170), C(235, 122, 60, 0), 260, 0, true);
+    }
+}
+
+void Fx::missileTrail(V p, V d) {
+    add(p - d * 12.f, d * -30.f + V(rf(-10, 10), rf(-10, 10)), rf(.45f, .8f), 7, 15, C(226, 230, 236, 170),
+        C(150, 156, 170, 0), 0, 2);
+    add(p - d * 12.f, d * -60.f, .1f, 9, 4, C(255, 220, 130), C(240, 110, 40, 0), 0, 0, true);
+}
+
+void Fx::launch(V p, V d, float s) {
+    light(p, 90 * s, .12f, C(255, 200, 110));
+    for (int i = 0; i < 5; ++i) {
+        add(p, pol(ang(d) + rf(-.3f, .3f), rf(80, 220) * s), .14f, 11 * s, 4, C(255, 240, 180), C(240, 120, 40, 0), 0, 3,
+            true);
+    }
+    for (int i = 0; i < 8; ++i) {
+        add(p, pol(ang(d) + rf(-.9f, .9f), rf(30, 110) * s), rf(.5f, .95f), 9 * s, 22 * s, C(214, 210, 200, 170),
+            C(150, 146, 140, 0), 0, 2.4f);
+    }
+}
+
+void Fx::blast(V p, float r) {
+    light(p, r * 1.7f, .14f, C(255, 180, 90));
+    ring(p, r * .25f, r, .22f, C(255, 226, 160), 5);
+    for (int i = 0; i < 8; ++i) {
+        add(p, pol(rf(0, PI2), rf(40, r * 5)), rf(.14f, .28f), 12, 4, C(255, 236, 170), C(224, 80, 40, 0), 0, 4, true);
+    }
+    for (int i = 0; i < 5; ++i) {
+        add(p, pol(rf(0, PI2), rf(10, 50)) + V(0, -24), rf(.4f, .7f), 9, 19, C(92, 86, 92, 180), C(61, 51, 51, 0), 0, 2);
+    }
+}
+
+void Fx::echo(V p, float r) {
+    light(p, r, .35f, C(255, 205, 110));
+    for (int i = 0; i < 3; ++i) {
+        _rings.push_back({ p, 14 + i * 5.f, r, 0.f, .4f + i * .14f, C(255, 226, 140), 6.f - i, true });
+    }
+}
+
+void Fx::jam(V p, float r) {
+    ring(p, 18, r, .9f, C(255, 84, 74, 120), 4);
+}
+
+void Fx::streak(V a, V b, C c) {
+    const V d = b - a;
+    _beams.push_back({ a, b, 0, .28f, al(c, .55f), 7, false });
+    for (int i = 0; i < 14; ++i) {
+        add(a + d * (i / 14.f), V(rf(-20, 20), rf(-20, 20)), .2f + i * .02f, 8, 3, c, al(c, 0), 0, 0, true);
+    }
+}
+
+void Fx::wreck(V p, float s) {
+    blast(p, 34 * s);
+    for (int i = 0; i < 9; ++i) {
+        add(p, pol(rf(-3.0f, -.14f), rf(120, 300)), rf(.45f, .8f), 8, 5, rng() % 2 ? C(72, 82, 66) : C(108, 116, 128),
+            C(40, 40, 50, 80), 760);
+    }
+    for (int i = 0; i < 7; ++i) {
+        add(p + V(rf(-16, 16), rf(-8, 8)) * s, { rf(-14, 14), rf(-70, -30) }, rf(.8f, 1.5f), 12 * s, 26 * s,
+            C(44, 40, 48, 190), C(44, 40, 48, 0), 0, 1);
+    }
+    _decals.push_back({ p + V(0, 18), 26 * s, 6, C(28, 24, 30) });
 }
 
 void Fx::coin(V p) {

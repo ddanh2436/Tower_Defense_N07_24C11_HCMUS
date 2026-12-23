@@ -26,13 +26,16 @@ int main() {
     }
     SoundManager::initialize();
     for (const char* p :
-         { "assets/tower_shoot.ogg", "assets/tower_place.ogg", "assets/tower_upgrade.ogg", "assets/tower_sell.ogg",
+         { "assets/tower_shoot.ogg", "assets/tower_place.ogg", "assets/tower_sell.ogg",
            "assets/menu_click.ogg", "assets/life_lost.ogg", "assets/enemy_explode.ogg", "assets/new/sfx_bell.wav",
            "assets/new/sfx_ice.wav", "assets/new/sfx_zap.wav", "assets/new/sfx_bolt.wav", "assets/new/sfx_clang.wav",
-           "assets/new/sfx_boom.wav" }) {
+           "assets/new/sfx_boom.wav", "assets/new/sfx_up2.wav", "assets/new/sfx_up3.wav", "assets/new/sfx_deny.wav",
+           "assets/new/sfx_gun.wav", "assets/new/sfx_mortar.wav", "assets/new/sfx_missile.wav",
+           "assets/new/sfx_blast.wav", "assets/new/sfx_echo.wav", "assets/new/sfx_lock.wav" }) {
         SoundManager::loadSoundEffect(p, p);
     }
     progress().load();
+    progress().applySound();
     const std::vector<MapInfo> maps = loadMapInfos("data/maps_index.txt");
     if (maps.empty()) {
         MessageBoxW(NULL, L"Không đọc được 'data/maps_index.txt'.", L"Hồi Chuông", MB_OK | MB_ICONERROR);

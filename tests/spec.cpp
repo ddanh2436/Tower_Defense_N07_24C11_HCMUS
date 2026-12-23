@@ -10,11 +10,13 @@
 #include <random>
 #include <set>
 #include <sstream>
+#include "hidden_window.h"
 #include "GameView.h"
 #include "SoundManager.h"
 #include "cnewtowers.h"
 #include "Leaderboard.h"
 #include "cgame.h"
+#include "mapdata.h"
 
 using V = sf::Vector2f;
 namespace fs = std::filesystem;
@@ -137,9 +139,8 @@ struct Harness {
         g._am = 99;
         const V p = g._enemies[0].getPosition();
         g.handleKey(sf::Keyboard::Q);
-        const bool armed = g._cast == cgame::BELL;
         g.castAt(cgame::BELL, p);
-        check(!armed && g._am == 99 && !g._enemies[0].isReversed(), "1.thieu_am: 99 Am khong go duoc, khong mat Am");
+        check(g._am == 99 && !g._enemies[0].isReversed(), "1.thieu_am: 99 Am khong go duoc, khong mat Am");
         g._am = 100;
         g.castAt(cgame::BELL, p);
         check(g._am == 0 && g._enemies[0].isReversed(), "1.du_100: tru dung 100 Am, quai di lui");
@@ -246,7 +247,7 @@ struct Harness {
         check(!g.tryBuild("ArcherTower", { -1, 3 }) && !g.tryBuild("ArcherTower", { 32, 3 }) &&
                   !g.tryBuild("ArcherTower", { 3, 18 }) && g._money == m,
               "3.ngoai_ban_do");
-        for (int k = 1; k <= 6; ++k) {
+        for (int k = 1; k <= 8; ++k) {
             cgame q;
             load(q, k);
             q._money = 100000;
@@ -401,14 +402,14 @@ struct Harness {
         g.chooseEvent(0);
         check(g._lives <= 5 && g._maxLives <= 5, "7.toi_da_5_mang: Cho Rong");
         p.up[UP_LIVES] = 0;
-        for (int m = 1; m <= 6; ++m) {
+        for (int m = 1; m <= int(mapDefs().size()); ++m) {
             cgame c, h;
             load(c, m, CAMPAIGN);
             load(h, m, HARD);
             bool ok = true;
             for (int w = 1; w <= (m >= 4 ? 10 : 8); ++w) {
                 c._currentWave = h._currentWave = w;
-                for (int ty = 0; ty < 14; ++ty) {
+                for (int ty = 0; ty < ::foe::COUNT; ++ty) {
                     c._enemies.clear();
                     h._enemies.clear();
                     ok &= foe(h, ty, 100).getMaxHealth() > foe(c, ty, 100).getMaxHealth();
@@ -959,7 +960,7 @@ struct Harness {
         for (int speed : { 0, 2 }) {
             float worst = 0;
             int who = -1;
-            for (int ty = 0; ty < 14; ++ty) {
+            for (int ty = 0; ty < ::foe::COUNT; ++ty) {
                 for (int rev = 0; rev < 2; ++rev) {
                     cgame g;
                     load(g, 1, ENDLESS);
@@ -1056,7 +1057,7 @@ struct Harness {
     // ------------------------------------------------------------ 14. map
     static void maps() {
         fresh();
-        for (int m = 1; m <= 6; ++m) {
+        for (int m = 1; m <= int(mapDefs().size()); ++m) {
             for (int br = 0; br < (m == 4 ? 2 : 1); ++br) {
                 const std::string tag = " MAP_" + std::to_string(m) + (m == 4 ? " nhanh " + std::to_string(br) : "");
                 cgame g;
@@ -1259,8 +1260,8 @@ int main() {
     std::cerr.setstate(std::ios::failbit);
     SoundManager::isGlobalSoundEnabled = false;
     fresh();
-    sf::RenderWindow w(sf::VideoMode(1920, 1080), "spec", sf::Style::None);
-    w.setVisible(false);
+    sf::RenderWindow w;
+    openHidden(w, 1920, 1080);
     applyLetterboxView(w);
     const std::pair<const char*, std::function<void()>> all[] = {
         { "1", Harness::bell },     { "2", Harness::armour },  { "3", Harness::economy }, { "4", Harness::harmony },
