@@ -70,9 +70,20 @@ struct FloatingText {
     int n = 1;        // so lan da gop
     int gold = 0;     // > 0: tien thuong, gop bang cach cong lai
     float w = 0;      // be ngang ca icon
+    int rank = 1;     // het cho thi bac thap nhuong: 0 "giáp", "chặn"; 2 "lưng N" va nhan ra chieu, khong bao gio bo
 
     // Du cho cho dau chong ("ễ") o tren va net xuong ("g", "ạ") o duoi.
     sf::FloatRect box() const { return { p.x - w / 2, p.y - size * .65f, w, size * 1.12f }; }
+
+    static constexpr float SPEED = 42; // bay len, px moi giay that
+
+    float rise() const { return SPEED * t; }
+
+    // Moi cho chu con di qua cho toi luc tat.
+    sf::FloatRect path() const {
+        const sf::FloatRect b = box();
+        return { b.left, b.top - rise(), b.width, b.height + rise() };
+    }
 };
 
 class cgame {
@@ -260,6 +271,7 @@ private:
     std::vector<sf::FloatRect> _hud;
     const sf::FloatRect SPELL[3] = { { 34, 946, 100, 100 }, { 144, 946, 100, 100 }, { 254, 946, 100, 100 } };
     sf::FloatRect _toastBox; // the quai moi, khong chan chuot nen khong nam trong _hud
+    sf::FloatRect _zoneBox;  // o nhac luat dang hien; rong = dang an
     sf::RenderTexture _world, _light;
     bool _rtReady = false;
 
@@ -284,6 +296,7 @@ private:
     void startNextWave();
     void requestNextWave();
     void spawnEnemy();
+    std::vector<float> spawnGaps() const; // [k] = so giay cho truoc con thu k cua hang doi
     void addEnemy(int type, float hpK, float at);
     float hpScale(int wave) const;
     int fireDamage() const;

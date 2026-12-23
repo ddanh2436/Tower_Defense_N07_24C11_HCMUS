@@ -673,15 +673,16 @@ void cgame::hudBrief(sf::RenderTarget& t) {
     const MapDef& m = mapDef(_currentMapId);
     ui::modal();
     rect(t, { 0, 0, 1920, 1080 }, C(8, 10, 30, 130));
-    const F r(300, 176, 1320, 712);
-    panel(t, r, C(24, 28, 58, 248));
-    text(t, m.rule, 960, 232, 72, YELLOW, M);
-    panel(t, { 340, 284, 100, 100 }, INK, GOLD);
-    icon(t, m.ruleIcon, 390, 334, 3);
-    para(t, m.ruleTip, 468, 296, 36, 1110, CREAM);
-    // Bo tru moi thi gioi thieu tru; bo tru cu thi gioi thieu quai la cua man.
+    // Bo tru moi thi gioi thieu tru; bo tru cu thi gioi thieu quai la cua man, hinh to nen the cao hon.
     const bool arms = m.kit == KIT_ARMS;
-    text(t, arms ? "Bộ trụ của màn này: khí tài" : "Quái chỉ có ở đây", 340, 424, 32, DIM);
+    const float up = arms ? 0.f : 20.f, tall = arms ? 0.f : 46.f, down = arms ? 0.f : 14.f;
+    const F r(300, 176 - up, 1320, 712 + up + down);
+    panel(t, r, C(24, 28, 58, 248));
+    text(t, m.rule, 960, 232 - up, 72, YELLOW, M);
+    panel(t, { 340, 284 - up, 100, 100 }, INK, GOLD);
+    icon(t, m.ruleIcon, 390, 334 - up, 3);
+    para(t, m.ruleTip, 468, 296 - up, 36, 1110, CREAM);
+    text(t, arms ? "Bộ trụ của màn này: khí tài" : "Quái chỉ có ở đây", 340, 424 - up, 32, DIM);
     const auto O = towerOrder(m.kit);
     std::vector<int> Q;
     unlockMapEnemies(_currentMapId, Q);
@@ -689,7 +690,7 @@ void cgame::hudBrief(sf::RenderTarget& t) {
     const int n = int(arms ? O.size() : Q.size());
     const float cw = std::min(300.f, (1240 - (n - 1) * 10.f) / n), x0 = 960 - (n * (cw + 10) - 10) / 2;
     for (int i = 0; i < n; ++i) {
-        const F c(x0 + i * (cw + 10), 450, cw, 300);
+        const F c(x0 + i * (cw + 10), 450 - up, cw, 300 + tall);
         panel(t, c, NAVY2, C(108, 129, 161));
         const float cx = c.left + cw / 2;
         if (arms) {
@@ -697,18 +698,21 @@ void cgame::hudBrief(sf::RenderTarget& t) {
             text(t, std::to_string(i + 1), c.left + 18, c.top + 28, 32, YELLOW);
         }
         else {
-            enemyIcon(t, Q[i], cx, c.top + 66, 100);
+            const EnemyType& e = _availableEnemyTypes[Q[i]];
+            const std::string& p = e.texturePaths.at(WALKING).at(SIDE);
+            sprite(t, p, tight(p, e.frameSize.x), cx, c.top + 88, e.frameSize.x > 64 ? 2.f : 4.f);
         }
-        text(t, arms ? towerName(O[i]) : _availableEnemyTypes[Q[i]].name.c_str(), cx, c.top + 134, 36, YELLOW, M);
-        para(t, arms ? towerInfo(O[i]).role : _availableEnemyTypes[Q[i]].tip.c_str(), cx, c.top + 162, 26, cw - 28, CREAM, M);
+        text(t, arms ? towerName(O[i]) : _availableEnemyTypes[Q[i]].name.c_str(), cx, c.top + 134 + tall, 36, YELLOW, M);
+        para(t, arms ? towerInfo(O[i]).role : _availableEnemyTypes[Q[i]].tip.c_str(), cx, c.top + 162 + tall, 26, cw - 28,
+             CREAM, M);
     }
-    icon(t, I_BELL, 364, 790, 1.5f);
-    text(t, "Q, W, R bấm là dùng ngay: tại con trỏ, hoặc tự tìm chỗ đông nhất.", 394, 790, 34, CREAM);
+    icon(t, I_BELL, 364, 790 + down, 1.5f);
+    text(t, "Q, W, R bấm là dùng ngay: tại con trỏ, hoặc tự tìm chỗ đông nhất.", 394, 790 + down, 34, CREAM);
     if (_mode == HARD) {
-        icon(t, I_CROWN, 364, 832, 1.5f);
-        text(t, "Thử thách: quái trâu hơn, tối đa 5 mạng.", 394, 832, 32, YELLOW);
+        icon(t, I_CROWN, 364, 832 + down, 1.5f);
+        text(t, "Thử thách: quái trâu hơn, tối đa 5 mạng.", 394, 832 + down, 32, YELLOW);
     }
     if (std::fmod(_time, 1.2f) < .8f) {
-        text(t, "Bấm chuột để đóng", 1580, _mode == HARD ? 832.f : 844.f, 36, GREEN, R);
+        text(t, "Bấm chuột để đóng", 1580, (_mode == HARD ? 832 : 844) + down, 36, GREEN, R);
     }
 }

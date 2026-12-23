@@ -39,7 +39,7 @@ const std::vector<MapDef>& mapDefs() {
             { { 8, 6 }, { 3, 10 }, { 13, 1 }, { 11, 2 } } } },
 
         // ---- ngoai bien ai: Doan May Cam (7, 8), dam lay va nui lua (9, 10)
-        { "MAP_7", 2.05f, 1.3f, 360, 10, -1, -1, KIT_ARMS, 1, {}, "assets/new/thumb_outpost.png",
+        { "MAP_7", 2.16f, 1.3f, 360, 10, -1, -1, KIT_ARMS, 1, {}, "assets/new/thumb_outpost.png",
           "Hoang mạc nắng cháy. Đoàn Máy Câm theo quốc lộ chui qua hầm.",
           { { { foe::TROOPER, 8 } },
             { { foe::TROOPER, 7 }, { foe::DRONE, 4 } },
@@ -53,7 +53,7 @@ const std::vector<MapDef>& mapDefs() {
             { { foe::TANK, 3 }, { foe::JAMMER, 2 }, { foe::TROOPER, 8 }, { foe::FORTRESS, 1 } } },
           I_TUNNEL, "Hầm bê tông",
           "Máy đi trong hầm thì không trụ nào bắn trúng. Chuông vẫn vang vào hầm và lôi chúng quay ngược ra." },
-        { "MAP_8", 1.16f, 1.25f, 380, 10, -1, -1, KIT_ARMS, 1, {}, "assets/new/thumb_port.png",
+        { "MAP_8", 1.18f, 1.25f, 380, 10, -1, -1, KIT_ARMS, 1, {}, "assets/new/thumb_port.png",
           "Cảng container nửa đêm. Xe đi vòng, máy bay thì bay thẳng.",
           { { { foe::TROOPER, 8 } },
             { { foe::DRONE, 8 }, { foe::TROOPER, 4 } },

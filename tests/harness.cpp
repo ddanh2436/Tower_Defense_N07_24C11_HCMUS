@@ -73,6 +73,8 @@ static void grab(sf::RenderWindow& w, const std::string& f) {
     }
 }
 
+static std::vector<std::string> tightRows();
+
 struct Harness {
     // Do dai duong di trong tam (R0..R) cua mot o; air = tinh them duong bay rieng.
     static float cover(cgame& g, int r, int c, float R, float R0 = 0, bool air = false) {
@@ -247,6 +249,8 @@ struct Harness {
     static void app();
     static void testArms(sf::RenderWindow& w);
     static void testWild(sf::RenderWindow& w);
+    static void testSpawnGaps();
+    static void testLabels(sf::RenderWindow& w);
     static void perf();
     static void thumbs();
 };
@@ -1700,6 +1704,18 @@ void Harness::testScenery() {
             return b;
         };
         check(!bad(150) && bad(202), "audit: chu tran qua mep khung thi bi bat");
+        auto stuck = [&](const char* s, float gap) {
+            ui::audit = {};
+            ui::audit.on = true;
+            ui::panel(rt, { 100, 100, 400, 100 });
+            ui::text(rt, "Nhịp khi nóng", 140, 150, 32, ui::CREAM);
+            ui::text(rt, s, 140 + ui::width("Nhịp khi nóng", 32) + gap, 150, 32, ui::CREAM);
+            const bool b = !tightRows().empty();
+            ui::audit = {};
+            return b;
+        };
+        check(stuck("12,5", 0) && !stuck("12,5", 12) && !stuck("/15", 0),
+              "audit: hai chu cung dong dinh nhau thi bi bat, tru doan noi bang dau /");
     }
     const std::string tmp = "data/_test_map.txt";
     auto load = [&](const std::string& extra) {
@@ -1740,6 +1756,8 @@ void Harness::test() {
     testMissingFiles(w);
     testArms(w);
     testWild(w);
+    testSpawnGaps();
+    testLabels(w);
     testAssets();
     testScenery();
     std::remove(SAVE);
@@ -1797,6 +1815,31 @@ std::string Harness::floatsBad(cgame& g) {
     return "";
 }
 
+// Hai chu tren cung dong cua cung mot bang ma ho duoi 6px: mat doc dinh lam mot ("Nhịp khi nóng" cham vao so).
+// Loai tru doan chu co y ve lien nhau, tuc doan sau mo dau bang "/" ("15" roi "/15", khac mau khac co). Muon noi hai
+// doan kieu khac thi them dau noi cua no vao 'joined'. Chu khong nam trong bang nao (chu bay) thi floatsBad lo.
+static std::vector<std::string> tightRows() {
+    using Lab = ui::Audit::Lab;
+    std::vector<std::string> bad;
+    auto joined = [](const Lab& a, const Lab& b) { return b.s[0] == '/' && b.r.left > a.r.left; };
+    const auto& L = ui::audit.labs;
+    for (size_t i = 0; i < L.size(); ++i) {
+        for (size_t j = i + 1; j < L.size(); ++j) {
+            const sf::FloatRect a = L[i].r, b = L[j].r;
+            if (!L[i].boxed || L[i].box != L[j].box || joined(L[i], L[j]) || joined(L[j], L[i])) {
+                continue;
+            }
+            const float gap = std::max(a.left - b.left - b.width, b.left - a.left - a.width),
+                        row = std::min(a.top + a.height, b.top + b.height) - std::max(a.top, b.top);
+            if (gap < 6 && row > std::min(a.height, b.height) / 2) {
+                bad.push_back("hai chu cung dong cach " + std::to_string(int(std::floor(gap))) + "px: '" + L[i].s +
+                              "' va '" + L[j].s + "'");
+            }
+        }
+    }
+    return bad;
+}
+
 void Harness::audit() {
     sf::RenderWindow w;
     openHidden(w, 1920, 1080);
@@ -1821,7 +1864,11 @@ void Harness::audit() {
         ++states;
         hots += ui::audit.hots.size();
         labs += ui::audit.labs.size();
-        for (auto& s : ui::auditReport()) {
+        auto found = ui::auditReport();
+        for (auto& s : tightRows()) {
+            found.push_back(s);
+        }
+        for (auto& s : found) {
             ++failed;
             if (said.insert(s).second) {
                 printf("FAIL %-26s %s\n", n.c_str(), s.c_str());
@@ -2899,6 +2946,161 @@ void Harness::testArms(sf::RenderWindow& w) {
     check(fs::exists("assets/new/sfx_up2.wav") && fs::exists("assets/new/sfx_up3.wav"), "co tieng nang cap 2 va 3");
 }
 
+// Doan xe ra cong: xe khong de len xe, ca dot khong dai qua 1,3 lan nhip goc; map khong co may thi giu nguyen nhip goc.
+void Harness::testSpawnGaps() {
+    cgame g;
+    bool same = true, bump = false;
+    float longest = 0;
+    int cars = 0;
+    for (int m = 0; m < NMAPS; ++m) {
+        for (int seed = 0; seed < 20; ++seed) {
+            g._rng.seed(seed);
+            g.loadMap(MAPS[m].id, MAPS[m].dataFile);
+            for (int w = 1; w <= g._totalWaves; ++w) {
+                g._currentWave = w;
+                g._spawnQueue = g.makeWaveComposition(w);
+                const auto gaps = g.spawnGaps();
+                const auto& E = g._availableEnemyTypes;
+                auto pace = [&](int i) { return E[i].speed * ((1.f + std::min(w - 1, 15) * .04f) * 1.f) * 2.f; };
+                float was = 0, now = 0;
+                std::vector<std::pair<int, float>> out; // xe da ra: loai, gio ra
+                for (size_t k = 1; k < g._spawnQueue.size(); ++k) {
+                    const int a = g._spawnQueue[k - 1], b = g._spawnQueue[k];
+                    auto half = [&](int i) { return E[i].frameSize.x > 64 ? 85.f : E[i].frameSize.x > 48 ? 60.f : 24.f; };
+                    const float px = std::max(a, b) >= foe::TROOPER ? half(a) + half(b) : E[a].frameSize.x > 64 ? 90.f : 54.f,
+                                old = std::max(std::max(.45f, 1.3f - w * .06f), px / pace(a));
+                    same &= (m == 6 || m == 7) || gaps[k] == old;
+                    if (k == 1 && E[a].machine && E[a].frameSize.x > 48) {
+                        out.push_back({ a, 0.f });
+                    }
+                    was += old;
+                    now += gaps[k];
+                    if (!E[b].machine || E[b].frameSize.x <= 48) {
+                        continue;
+                    }
+                    for (auto& o : out) { // hai xe bat ky, xe truoc di 60..200 px dau duong
+                        for (float s = 60; s <= 200; s += 10) {
+                            const float t = o.second + s / pace(o.first) - now, back = t * pace(b);
+                            bump |= E[o.first].flying == E[b].flying && t > 0 &&
+                                    s - back < E[o.first].frameSize.x + E[b].frameSize.x - 1;
+                        }
+                    }
+                    out.push_back({ b, now });
+                    ++cars;
+                }
+                longest = std::max(longest, was > 0 ? now / was : 0);
+            }
+        }
+    }
+    check(same, "nhip ra quai cua map 1-6, 9, 10 y nhu truoc");
+    check(cars > 1000 && !bump, "map 7, 8: xe khong chong len nhau khi ra cong");
+    check(longest <= 1.3f && longest > 1, ("dot dai nhat gap " + std::to_string(longest) + " lan nhip goc").c_str());
+}
+
+// Chu bay chen chuc: "lưng N", nhan ra chieu khong bao gio mat, khong de nhau; o nhac luat khong che nhan nao.
+void Harness::testLabels(sf::RenderWindow& w) {
+    cgame g;
+    g.loadMap("MAP_9", "data/map9.txt");
+    g._instructionsDismissed = true;
+    g._in.m = {};
+    g.render(w);
+    auto clash = [&] {
+        for (size_t i = 0; i < g._floats.size(); ++i) {
+            const auto b = g._floats[i].path();
+            for (size_t j = i + 1; j < g._floats.size(); ++j) {
+                if (g._floats[i].box().intersects(g._floats[j].box())) {
+                    return true;
+                }
+            }
+            if (b.left < 0 || b.top < 0 || b.left + b.width > 1920 || b.top + b.height > 1080 ||
+                (g._zoneBox.width && b.intersects(g._zoneBox)) ||
+                std::any_of(g._hud.begin(), g._hud.end(), [&](auto& h) { return h.intersects(b); })) {
+                return true;
+            }
+        }
+        return false;
+    };
+    bool kept = true, clean = true;
+    for (V at : { V(960, 540), V(20, 20), V(1900, 1070), V(960, 60), V(100, 1000), V(960, 1000) }) {
+        g._floats.clear();
+        for (int i = 0; i < 45; ++i) {
+            const V p = at + V(i % 5 * 18.f, i % 3 * 12.f);
+            g.say(p, "giáp " + std::to_string(i), ui::DIM, 30, I_SHIELD);
+            g.say(p, std::to_string(500 + i), ui::CREAM, 32);
+            if (i < 24) {
+                g.say(p, "lưng " + std::to_string(i), ui::YELLOW, 38);
+            }
+        }
+        g.say(at, "Trúng 7 quái", ui::CREAM, 34, I_BELL);
+        int keep = 0;
+        for (auto& f : g._floats) {
+            keep += f.rank == 2;
+        }
+        kept &= keep == 25;
+        clean &= !clash();
+    }
+    check(kept, "chu bay chen chuc: 24 nhan lung va nhan ra chieu con du o sau cho");
+    check(clean, "chu bay chen chuc: khong de nhau, khong ra ngoai man, khong nam duoi HUD");
+
+    // O nhac luat: nhan ra chieu roi vao thi o sang nua kia va o yen do; ca hai nua vuong thi an.
+    g._floats.clear();
+    auto hover = [&](V m) {
+        g._in.m = m;
+        g.render(w);
+        return g._zoneBox.width ? g._zoneBox.top < 540 ? 1 : 2 : 0;
+    };
+    const V low(540, 660);
+    const bool base = hover({}) == 0 && hover(low) == 1;
+    g.say({ 900, 300 }, "Trúng 7 quái", ui::CREAM, 34, I_BELL);
+    const bool moved = g._floats.size() == 1 && std::abs(g._floats[0].p.y - 300) < 1 && hover(low) == 2 && !clash();
+    g._floats.clear();
+    const bool stays = hover(low) == 2;
+    g.say({ 900, 760 }, "lưng 7", ui::YELLOW, 38);
+    const bool ducks = hover(low) == 2 && !clash(); // nhan thuong tu ne o
+    g._floats.clear();
+    g.say({ 900, 300 }, "Trúng 7 quái", ui::CREAM, 34, I_BELL);
+    g.say({ 900, 780 }, "Trúng 8 quái", ui::CREAM, 34, I_METEOR);
+    const bool hides = hover(low) == 0;
+    g._floats.clear();
+    check(base && moved && stays && ducks && hides && hover(low) == 1 && hover({}) == 0,
+          "o nhac luat nhuong cho nhan ra chieu, khong nhay qua lai");
+
+    // Danh that voi con tro nam trong vung: khong khung nao che chu, o khong nhap nhay.
+    int flips = 0, blocked = 0, shown = 0, casts = 0, was = 0;
+    for (int m : { 8, 9 }) {
+        g._rng.seed(5);
+        g.loadMap(MAPS[m].id, MAPS[m].dataFile);
+        g._currentWave = 8;
+        g._levelIsActive = g._instructionsDismissed = true;
+        g._money = 4000;
+        bot(g, 5);
+        step(g, 1.2f);
+        g.requestNextWave();
+        const auto z = g._map->zones[0].r;
+        was = 0;
+        for (int f = 0; f < 60 * 40; ++f) {
+            g._money = 0;
+            g.update(sf::seconds(1 / 60.f));
+            if (f % 400 == 399) {
+                g._am = 100;
+                g._fireCd = 0;
+                g.quickCast(cgame::BELL, false);
+                g.quickCast(cgame::FIRE, false);
+                ++casts;
+            }
+            const int now = hover({ z.left + z.width / 2, z.top + z.height / 2 });
+            flips += now != was;
+            shown += now > 0;
+            was = now;
+            blocked += clash();
+        }
+    }
+    check(blocked == 0 && shown > 60 * 60 && flips <= casts * 4 + 4,
+          ("danh 80 giay voi con tro trong vung: " + std::to_string(blocked) + " khung de chu, o doi cho " +
+           std::to_string(flips) + " lan qua " + std::to_string(casts) + " lan ra chieu, hien " + std::to_string(shown) +
+           " khung").c_str());
+}
+
 // ===================================================================== quai hoang da, vung lun, khe dung nham, luu am thanh
 void Harness::testWild(sf::RenderWindow& w) {
     cgame g;
@@ -3017,6 +3219,14 @@ void Harness::testWild(sf::RenderWindow& w) {
         g._strikes.push_back({ { 100, 100 }, .01f });
         g.step(.02f);
         check(g._lavaT < 2, "Mua Lua roi xa khe: khe van im");
+        const bool wave = g._waveInProgress;
+        g._waveInProgress = false;
+        g._lavaT = 13.5f;
+        for (int i = 0; i < 40; ++i) {
+            g.stepLava(.1f);
+        }
+        check(g._lavaT < 1, "het dot luc khe dang phun: phun not roi tat, dung lai");
+        g._waveInProgress = wave;
     }
     g._enemies.clear();
     {

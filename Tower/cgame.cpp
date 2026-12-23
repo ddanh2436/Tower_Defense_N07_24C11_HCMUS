@@ -87,6 +87,7 @@ void cgame::resetGameStats() {
     _selected = nullptr;
     _toast = -1;
     _toastT = 0;
+    _zoneBox = {};
     _enemies.clear();
     _towers.clear();
     _bullets.clear();
@@ -405,21 +406,68 @@ void cgame::spawnEnemy() {
     if (t >= 0 && size_t(t) < _availableEnemyTypes.size()) {
         addEnemy(t, 1, 0);
     }
-    if (!_enemies.empty()) {
-        // Con cham thi gian ra, khoi dinh cuc.
-        float gap = _enemies.back().hitRadius() > 30 ? 90.f : 54.f;
-        // Quai cua ban do moi: du cho cho ca con nay lan con ke, khung to thi cach xa.
-        const size_t k = _enemiesSpawnedThisWave;
-        const int next = k < _spawnQueue.size() ? _spawnQueue[k] : t;
-        if (std::max(t, next) >= foe::TROOPER) {
-            auto half = [&](int i) {
-                const int f = i < 0 ? 0 : _availableEnemyTypes[i].frameSize.x;
-                return f > 64 ? 85.f : f > 48 ? 60.f : 24.f;
-            };
-            gap = half(t) + half(next);
-        }
-        _spawnInterval = sf::seconds(std::max(std::max(.45f, 1.3f - _currentWave * .06f), gap / _enemies.back().pace()));
+    if (size_t(_enemiesSpawnedThisWave) < _spawnQueue.size()) {
+        _spawnInterval = sf::seconds(spawnGaps()[_enemiesSpawnedThisWave]);
     }
+}
+
+std::vector<float> cgame::spawnGaps() const {
+    const size_t n = _spawnQueue.size();
+    const float hurry = (1.f + std::min(std::max(1, _currentWave) - 1, 15) * .04f) * (_event == EV_RED ? 1.2f : 1.f);
+    std::vector<float> pace, base(n, 0);
+    std::vector<int> frame, tank; // canh khung; tank = cac xe trong hang doi, ca hai trum may
+    float sum = 0;
+    for (size_t k = 0; k < n; ++k) {
+        const int i = _spawnQueue[k];
+        const EnemyType& e = _availableEnemyTypes[size_t(i) < _availableEnemyTypes.size() ? i : 0];
+        pace.push_back(e.speed * hurry * 2.f);
+        frame.push_back(e.frameSize.x);
+        if (e.machine && e.frameSize.x > 48) {
+            tank.push_back((int)k);
+        }
+        if (!k) {
+            continue;
+        }
+        // Con cham thi gian ra, khoi dinh cuc.
+        float gap = frame[k - 1] > 64 ? 90.f : 54.f;
+        // Quai cua ban do moi: du cho cho ca con nay lan con ke, khung to thi cach xa.
+        if (std::max(_spawnQueue[k - 1], i) >= foe::TROOPER) {
+            auto half = [](int f) { return f > 64 ? 85.f : f > 48 ? 60.f : 24.f; };
+            gap = half(frame[k - 1]) + half(frame[k]);
+        }
+        base[k] = std::max(std::max(.45f, 1.3f - _currentWave * .06f), gap / pace[k - 1]);
+        sum += base[k];
+    }
+    // Xe nhanh ra sau xe cham (du co linh xen giua) khong duoc duoi kip khi xe truoc chua di het 'clear' px dau duong.
+    // Ca dot chi duoc dai them duoi 30%, nen lay quang lon nhat con vua; van qua thi bot deu phan gian them.
+    std::vector<float> gaps = base, at(n, 0);
+    for (float clear = 480; tank.size() > 1 && clear > 100; clear -= 30) {
+        size_t v = 0; // so xe dung truoc con thu k
+        for (size_t k = 1; k < n; ++k) {
+            at[k] = at[k - 1] + base[k];
+            while (v < tank.size() && tank[v] < (int)k) {
+                ++v;
+            }
+            for (size_t j = 0; v < tank.size() && tank[v] == (int)k && j < v; ++j) {
+                const int a = tank[j];
+                const bool flyA = _availableEnemyTypes[_spawnQueue[a]].flying,
+                           flyK = _availableEnemyTypes[_spawnQueue[k]].flying;
+                if (flyA == flyK) {
+                    const float room = frame[a] + frame[k] + 4.f, // hinh ve gap doi: nua be ngang = canh khung
+                        far = std::max(room, clear);
+                    at[k] = std::max(at[k], at[a] + std::max(room / pace[a], far / pace[a] - (far - room) / pace[k]));
+                }
+            }
+            gaps[k] = std::max(base[k], at[k] - at[k - 1]);
+        }
+        if (at[n - 1] <= sum * 1.29f) {
+            return gaps;
+        }
+    }
+    for (size_t k = 1; k < n && at[n - 1] > sum * 1.29f; ++k) {
+        gaps[k] = base[k] + (gaps[k] - base[k]) * .29f * sum / (at[n - 1] - sum);
+    }
+    return gaps;
 }
 
 // ===================================================================== su kien
@@ -473,6 +521,8 @@ void cgame::gainAm(float v) {
 // ===================================================================== sat thuong
 void cgame::say(V p, const std::string& s, C c, int size, int icon, int gold) {
     FloatingText f{ s, p, c, .95f, size, icon, s, 1, gold };
+    const bool cast = icon == I_BELL || icon == I_HUM || icon == I_METEOR;
+    f.rank = icon == I_SHIELD ? 0 : cast || s.rfind("lưng ", 0) == 0 ? 2 : 1;
     // Cung luc, sat nhau, cung noi dung thi gop lai: "miễn ×4", "172 ×5"; tien thuong thi cong don.
     // Nhan "chặn", "giáp" chi giu cai moi nhat: ca hang tru ban vao giap thi mot nhan la du.
     const bool shield = icon == I_SHIELD;
@@ -490,7 +540,7 @@ void cgame::say(V p, const std::string& s, C c, int size, int icon, int gold) {
         f.t = old->t;
         f.s = gold ? "+" + std::to_string(f.gold) : s + " ×" + std::to_string(f.n);
     }
-    else if (_floats.size() >= 40) {
+    else if (_floats.size() >= 40 && f.rank < 2) {
         return;
     }
     f.w = ui::width(f.s, size) + (icon >= 0 ? 36 : 8);
@@ -506,22 +556,32 @@ void cgame::say(V p, const std::string& s, C c, int size, int icon, int gold) {
         return v;
     }();
     const V at = f.p;
-    const float rise = 42 * f.t;
-    for (const V& d : TRY) {
-        f.p.x = std::max(f.w / 2 + 12, std::min(1908 - f.w / 2, at.x + d.x));
-        f.p.y = std::max(size * .65f + 8 + rise, std::min(1060.f - size / 2, at.y + d.y));
-        const sf::FloatRect b = f.box(), path(b.left, b.top - rise, b.width, b.height + rise);
-        auto hit = [&](const sf::FloatRect& h) { return h.intersects(path); };
-        bool ok = !hit(_toastBox) && std::none_of(_hud.begin(), _hud.end(), hit);
-        for (auto q = _floats.begin(); ok && q != _floats.end(); ++q) {
-            ok = q == old || !q->box().intersects(b);
-        }
-        if (ok) {
-            if (old != _floats.end()) {
-                _floats.erase(old);
+    const float rise = f.rise();
+    // Luot 0 tranh moi chu; luot sau lay cho cua bac thap hon. Bac 2 bo qua luot 0 de dung sat cho xay ra, va con ba
+    // luot cuoi tim xa dan ra ca man vi khong duoc phep bo.
+    for (int pass = f.rank == 2; pass <= (f.rank == 2 ? 5 : f.rank); ++pass) {
+        auto yields = [&](const FloatingText& q) { return q.rank < std::min(pass, 2); };
+        for (const V& d : TRY) {
+            const V to = at + d * (pass > 2 ? (pass - 2) * 3.f : 1.f);
+            f.p.x = std::max(f.w / 2 + 12, std::min(1908 - f.w / 2, to.x));
+            f.p.y = std::max(size * .65f + 8 + rise, std::min(1060.f - size / 2, to.y));
+            const sf::FloatRect b = f.box(), path = f.path();
+            auto hit = [&](const sf::FloatRect& h) { return h.intersects(path); };
+            // Nhan ra chieu khong ne o nhac luat: hudZone tu nhuong cho.
+            bool ok = !hit(_toastBox) && (cast || !hit(_zoneBox)) && std::none_of(_hud.begin(), _hud.end(), hit);
+            for (auto q = _floats.begin(); ok && q != _floats.end(); ++q) {
+                ok = q == old || yields(*q) || !q->box().intersects(b);
             }
-            _floats.push_back(f);
-            return;
+            if (ok) {
+                if (old != _floats.end()) {
+                    _floats.erase(old);
+                }
+                _floats.erase(std::remove_if(_floats.begin(), _floats.end(),
+                                             [&](const FloatingText& q) { return yields(q) && q.box().intersects(b); }),
+                              _floats.end());
+                _floats.push_back(f);
+                return;
+            }
         }
     }
 }
@@ -1053,7 +1113,7 @@ void cgame::update(sf::Time real) {
     fx.update(dt);
     for (auto& f : _floats) {
         f.t -= rdt;
-        f.p.y -= 42 * rdt;
+        f.p.y -= FloatingText::SPEED * rdt;
     }
     _floats.erase(std::remove_if(_floats.begin(), _floats.end(), [](FloatingText& f) { return f.t <= 0; }),
                   _floats.end());

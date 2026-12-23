@@ -40,9 +40,10 @@ void cgame::setupWild() {
     _availableEnemyTypes[foe::LEECH].childK = 1;
 }
 
-// Dong ho khe dung nham chi chay trong dot. Dot theo nhip 1/4 giay vi sat thuong la so nguyen.
+// Dong ho khe dung nham chi chay trong dot; het dot giua luc sang hoac phun thi chay not cho tat, khong dung hinh.
+// Dot theo nhip 1/4 giay vi sat thuong la so nguyen.
 bool cgame::stepLava(float dt) {
-    if (!_waveInProgress || std::none_of(_map->zones.begin(), _map->zones.end(),
+    if ((!_waveInProgress && _lavaT < LAVA_WARN) || std::none_of(_map->zones.begin(), _map->zones.end(),
                                          [](const cmap::Zone& z) { return z.kind == cmap::LAVA; })) {
         return false;
     }
@@ -170,14 +171,30 @@ void cgame::renderZones(sf::RenderTarget& t) {
     }
 }
 
-// Re chuot vao vung: nhac lai luat, o nua man hinh khong co con tro.
+// Re chuot vao vung: nhac lai luat, o nua man hinh khong co con tro. Vuong chu dang bay thi sang nua kia, vuong ca hai
+// thi an. Da hien thi dung yen: chu moi tu ne _zoneBox (xem say), chi nhan ra chieu moi day duoc o di.
 void cgame::hudZone(sf::RenderTarget& t) {
     const MapDef& d = mapDef(_currentMapId);
+    const sf::FloatRect was = _zoneBox;
+    _zoneBox = {};
     if (!d.rule || !_placing.empty() || _selected || _map->zoneAt(_in.m) < 0 || overHud(_in.m)) {
         return;
     }
-    const float h = 96 + 32.f * ui::wrap(d.ruleTip, 30, 672).size(), y = _in.m.y < 540 ? 880 - h : 182;
-    ui::panel(t, { 560, y, 800, h });
+    const float h = 96 + 32.f * ui::wrap(d.ruleTip, 30, 672).size();
+    const bool low = was.width ? was.top > 182 : _in.m.y < 540;
+    for (bool side : { low, !low }) {
+        const sf::FloatRect r(560, side ? 880 - h : 182, 800, h);
+        if (!r.contains(_in.m) && std::none_of(_floats.begin(), _floats.end(),
+                                               [&](const FloatingText& f) { return f.path().intersects(r); })) {
+            _zoneBox = r;
+            break;
+        }
+    }
+    if (!_zoneBox.width) {
+        return;
+    }
+    const float y = _zoneBox.top;
+    ui::panel(t, _zoneBox);
     ui::icon(t, d.ruleIcon, 608, y + 46, 2);
     ui::text(t, d.rule, 648, y + 46, 40, ui::YELLOW);
     ui::para(t, d.ruleTip, 648, y + 72, 30, 672, ui::CREAM);
