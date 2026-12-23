@@ -2,6 +2,7 @@
 #define CMAP_H
 
 #include "cpoint.h"
+#include "TextureManager.h"
 #include <SFML/Graphics.hpp>
 #include <vector>
 #include <string>
@@ -70,6 +71,8 @@ struct MapTile {
 
 class cmap {
 private:
+    std::string _bgPath;
+    std::vector<sf::Vector2f> _waypoints;
     std::vector<std::vector<MapTile>> _grid;
 
     std::vector<Bush> _bushes;
@@ -92,43 +95,108 @@ private:
     std::vector<Decor> _decors;
     std::vector<std::vector<int>> _mapData;
 
+    // Cung kho voi TextureManager: vao map lan sau khong doc dia va day len GPU lai.
+    sf::Texture& _grassTexture = TextureManager::getTexture("assets/FieldsTile_38.jpg");
+    sf::Texture& _pathDefaultTexture = TextureManager::getTexture("assets/FieldsTile_01.jpg");
+    sf::Texture& _pathStyle2_Texture = TextureManager::getTexture("assets/FieldsTile_02.png");
+    sf::Texture& _pathStyle3_Texture = TextureManager::getTexture("assets/FieldsTile_03.png");
+    sf::Texture& _pathStyle5_Texture = TextureManager::getTexture("assets/FieldsTile_05.png");
+    sf::Texture& _pathStyle6_Texture = TextureManager::getTexture("assets/FieldsTile_06.png");
+    sf::Texture& _pathStyle8_Texture = TextureManager::getTexture("assets/FieldsTile_08.png");
+    sf::Texture& _pathStyle13_Texture = TextureManager::getTexture("assets/FieldsTile_13.png");
+    sf::Texture& _pathStyle16_Texture = TextureManager::getTexture("assets/FieldsTile_16.png");
+    sf::Texture& _pathStyle17_Texture = TextureManager::getTexture("assets/FieldsTile_17.png");
+    sf::Texture& _pathStyle20_Texture = TextureManager::getTexture("assets/FieldsTile_20.png");
+    sf::Texture& _pathStyle21_Texture = TextureManager::getTexture("assets/FieldsTile_21.png");
+    sf::Texture& _pathStyle22_Texture = TextureManager::getTexture("assets/FieldsTile_22.png");
+    sf::Texture& _pathStyle24_Texture = TextureManager::getTexture("assets/FieldsTile_24.png");
+    sf::Texture& _pathStyle28_Texture = TextureManager::getTexture("assets/FieldsTile_28.png");
+    sf::Texture& _pathStyle29_Texture = TextureManager::getTexture("assets/FieldsTile_29.png");
+    sf::Texture& _pathStyle50_Texture = TextureManager::getTexture("assets/FieldsTile_50.png");
+    sf::Texture& _pathStyle56_Texture = TextureManager::getTexture("assets/FieldsTile_56.png");
+    sf::Texture& _pathStyle60_Texture = TextureManager::getTexture("assets/FieldsTile_60.png");
+    sf::Texture& _bush_Texture = TextureManager::getTexture("assets/Bush_10.png");
+    sf::Texture& _grass_Texture = TextureManager::getTexture("assets/GrassOverlay_1.png");
+    sf::Texture& _bush1_Texture = TextureManager::getTexture("assets/BushOverlay_1.png");
+    sf::Texture& _bush3_Texture = TextureManager::getTexture("assets/BushOverlay_3.png");
+    sf::Texture& _bush4_Texture = TextureManager::getTexture("assets/BushOverlay_4.png");
+    sf::Texture& _bush5_Texture = TextureManager::getTexture("assets/BushOverlay_5.png");
+    sf::Texture& _grass1_Texture = TextureManager::getTexture("assets/GrassOverlay_1.png");
+    sf::Texture& _tree1_Texture = TextureManager::getTexture("assets/Tree1.png");
+    sf::Texture& _tree2_Texture = TextureManager::getTexture("assets/Tree2.png");
+    sf::Texture& _shadow6_Texture = TextureManager::getTexture("assets/ShadowOverlay_6.png");
+    sf::Texture& _lamp1_Texture = TextureManager::getTexture("assets/Lamp1.png");
+    sf::Texture& _lamp2_Texture = TextureManager::getTexture("assets/Lamp2.png");
+    sf::Texture& _lamp3_Texture = TextureManager::getTexture("assets/Lamp3.png");
+    sf::Texture& _lamp4_Texture = TextureManager::getTexture("assets/Lamp4.png");
+    sf::Texture& _lamp5_Texture = TextureManager::getTexture("assets/Lamp5.png");
+    sf::Texture& _lamp6_Texture = TextureManager::getTexture("assets/Lamp6.png");
+    sf::Texture& _log1_Texture = TextureManager::getTexture("assets/Log1.png");
+    sf::Texture& _log2_Texture = TextureManager::getTexture("assets/Log2.png");
+    sf::Texture& _log3_Texture = TextureManager::getTexture("assets/Log3.png");
+    sf::Texture& _log4_Texture = TextureManager::getTexture("assets/Log4.png");
+    sf::Texture& _placeForTower1_Texture = TextureManager::getTexture("assets/StoneOverlay_8.png");
+    sf::Texture& _stone1_Texture = TextureManager::getTexture("assets/StoneOverlay_1.png");
+    sf::Texture& _stone7_Texture = TextureManager::getTexture("assets/StoneOverlay_7.png");
+    sf::Texture& _stone9_Texture = TextureManager::getTexture("assets/StoneOverlay_9.png");
+    sf::Texture& _stone12_Texture = TextureManager::getTexture("assets/StoneOverlay_12.png");
+    sf::Texture& _stone15_Texture = TextureManager::getTexture("assets/StoneOverlay_15.png");
+    sf::Texture& _camp1_Texture = TextureManager::getTexture("assets/CampOverlay_1.png");
+    sf::Texture& _camp2_Texture = TextureManager::getTexture("assets/CampOverlay_2.png");
+    sf::Texture& _camp4_Texture = TextureManager::getTexture("assets/CampOverlay_4.png");
+    sf::Texture& _camp5_Texture = TextureManager::getTexture("assets/CampOverlay_5.png");
+    sf::Texture& _camp6_Texture = TextureManager::getTexture("assets/CampOverlay_6.png");
+    sf::Texture& _flower1_Texture = TextureManager::getTexture("assets/FlowerOverlay_1.png");
+    sf::Texture& _flower4_Texture = TextureManager::getTexture("assets/FlowerOverlay_4.png");
+    sf::Texture& _flower5_Texture = TextureManager::getTexture("assets/FlowerOverlay_5.png");
+    sf::Texture& _flower8_Texture = TextureManager::getTexture("assets/FlowerOverlay_8.png");
+    sf::Texture& _flower10_Texture = TextureManager::getTexture("assets/FlowerOverlay_10.png");
+    sf::Texture& _grassOverlay1_Texture = TextureManager::getTexture("assets/GrassOverlay_1.png");
+    sf::Texture& _grassOverlay2_Texture = TextureManager::getTexture("assets/GrassOverlay_2.png");
+    sf::Texture& _grassOverlay3_Texture = TextureManager::getTexture("assets/GrassOverlay_3.png");
+    sf::Texture& _grassOverlay4_Texture = TextureManager::getTexture("assets/GrassOverlay_4.png");
+    sf::Texture& _grassOverlay5_Texture = TextureManager::getTexture("assets/GrassOverlay_5.png");
+    sf::Texture& _fence1_Texture = TextureManager::getTexture("assets/FenceOverlay_1.png");
+    sf::Texture& _fence3_Texture = TextureManager::getTexture("assets/FenceOverlay_3.png");
+    sf::Texture& _fence5_Texture = TextureManager::getTexture("assets/FenceOverlay_5.png");
+    sf::Texture& _fence6_Texture = TextureManager::getTexture("assets/FenceOverlay_6.png");
+    sf::Texture& _fence7_Texture = TextureManager::getTexture("assets/FenceOverlay_7.png");
+    sf::Texture& _fence9_Texture = TextureManager::getTexture("assets/FenceOverlay_9.png");
+    sf::Texture& _fence10_Texture = TextureManager::getTexture("assets/FenceOverlay_10.png");
+    sf::Texture& _pointer1_Texture = TextureManager::getTexture("assets/PointerOverlay_1.png");
+    sf::Texture& _pointer4_Texture = TextureManager::getTexture("assets/PointerOverlay_4.png");
+    sf::Texture& _pointer5_Texture = TextureManager::getTexture("assets/PointerOverlay_5.png");
+    sf::Texture& _dirt2_Texture = TextureManager::getTexture("assets/Dirt2.png");
+    sf::Texture& _dirt6_Texture = TextureManager::getTexture("assets/Dirt6.png");
+    sf::Texture& _box1_Texture = TextureManager::getTexture("assets/Box1.png");
+    sf::Texture& _box3_Texture = TextureManager::getTexture("assets/Box3.png");
+    sf::Texture& _tent1_Texture = TextureManager::getTexture("assets/Tent1.png");
+    sf::Texture& _tent2_Texture = TextureManager::getTexture("assets/Tent2.png");
+    sf::Texture& _tent3_Texture = TextureManager::getTexture("assets/Tent3.png");
+    sf::Texture& _tent4_Texture = TextureManager::getTexture("assets/Tent4.png");
+    sf::Texture& _house1_Texture = TextureManager::getTexture("assets/House1.png");
+    sf::Texture& _house2_Texture = TextureManager::getTexture("assets/House2.png");
+    sf::Texture& _house3_Texture = TextureManager::getTexture("assets/House3.png");
+    sf::Texture& _house4_Texture = TextureManager::getTexture("assets/House4.png");
+    sf::Texture& _decor1_Texture = TextureManager::getTexture("assets/Decor1.png");
+    sf::Texture& _decor2_Texture = TextureManager::getTexture("assets/Decor2.png");
+    sf::Texture& _decor3_Texture = TextureManager::getTexture("assets/Decor3.png");
+    sf::Texture& _decor4_Texture = TextureManager::getTexture("assets/Decor4.png");
+    sf::Texture& _decor5_Texture = TextureManager::getTexture("assets/Decor5.png");
+    sf::Texture& _decor6_Texture = TextureManager::getTexture("assets/Decor6.png");
+    sf::Texture& _decor7_Texture = TextureManager::getTexture("assets/Decor7.png");
+    sf::Texture& _decor8_Texture = TextureManager::getTexture("assets/Decor8.png");
+    sf::Texture& _decor9_Texture = TextureManager::getTexture("assets/Decor9.png");
+    sf::Texture& _decor10_Texture = TextureManager::getTexture("assets/Decor10.png");
+    sf::Texture& _decor11_Texture = TextureManager::getTexture("assets/Decor11.png");
+    sf::Texture& _decor12_Texture = TextureManager::getTexture("assets/Decor12.png");
+    sf::Texture& _decor13_Texture = TextureManager::getTexture("assets/Decor13.png");
+    sf::Texture& _decor14_Texture = TextureManager::getTexture("assets/Decor14.png");
+    sf::Texture& _decor15_Texture = TextureManager::getTexture("assets/Decor15.png");
+    sf::Texture& _decor16_Texture = TextureManager::getTexture("assets/Decor16.png");
+    sf::Texture& _decor17_Texture = TextureManager::getTexture("assets/Decor17.png");
+    sf::Texture& _mainCharacterHouse_Texture = TextureManager::getTexture("assets/MainCharacter_House.png");
 
-    sf::Texture _grassTexture, _wallTexture, _pathDefaultTexture, _pathStyle2_Texture,
-        _pathStyle3_Texture, _pathStyle5_Texture, _pathStyle6_Texture, _pathStyle20_Texture,
-        _pathStyle21_Texture, _pathStyle24_Texture, _pathStyle28_Texture, _pathStyle56_Texture,
-        _pathStyle60_Texture, _pathStyle50_Texture, _pathStyle13_Texture, _pathStyle29_Texture,
-        _pathStyle16_Texture, _pathStyle17_Texture, _pathStyle8_Texture, _pathStyle22_Texture,
-        _bush_Texture, _grass_Texture, _bush1_Texture, _bush2_Texture, _bush3_Texture,
-        _bush4_Texture, _bush5_Texture, _bush6_Texture, _grass1_Texture, _grass2_Texture,
-        _grass3_Texture, _tree1_Texture, _tree2_Texture, _placeForTower1_Texture,
-        _shadow1_Texture, _shadow2_Texture, _shadow3_Texture, _shadow4_Texture,
-        _shadow5_Texture, _shadow6_Texture, _lamp1_Texture, _lamp2_Texture, _lamp3_Texture,
-        _lamp4_Texture, _lamp5_Texture, _lamp6_Texture, _log1_Texture, _log2_Texture,
-        _log3_Texture, _log4_Texture, _stone1_Texture, _stone2_Texture, _stone3_Texture,
-        _stone4_Texture, _stone5_Texture, _stone6_Texture, _stone7_Texture, _stone8_Texture,
-        _stone9_Texture, _stone10_Texture, _stone11_Texture, _stone12_Texture,
-        _stone13_Texture, _stone14_Texture, _stone15_Texture, _stone16_Texture,
-        _camp1_Texture, _camp2_Texture, _camp3_Texture, _camp4_Texture, _camp5_Texture,
-        _camp6_Texture, _flower1_Texture, _flower2_Texture, _flower3_Texture,
-        _flower4_Texture, _flower5_Texture, _flower6_Texture, _flower7_Texture,
-        _flower8_Texture, _flower9_Texture, _flower10_Texture, _grassOverlay1_Texture,
-        _grassOverlay2_Texture, _grassOverlay3_Texture, _grassOverlay4_Texture,
-        _grassOverlay5_Texture, _grassOverlay6_Texture, _fence1_Texture, _fence2_Texture,
-        _fence3_Texture, _fence4_Texture, _fence5_Texture, _fence6_Texture,
-        _fence7_Texture, _fence8_Texture, _fence9_Texture, _fence10_Texture,
-        _pointer1_Texture, _pointer2_Texture, _pointer3_Texture, _pointer4_Texture,
-        _pointer5_Texture, _pointer6_Texture, _dirt1_Texture, _dirt2_Texture,
-        _dirt3_Texture, _dirt4_Texture, _dirt5_Texture, _dirt6_Texture,
-        _box1_Texture, _box2_Texture, _box3_Texture, _box4_Texture,
-        _tent1_Texture, _tent2_Texture, _tent3_Texture, _tent4_Texture,
-        _house1_Texture, _house2_Texture, _house3_Texture, _house4_Texture,
-        _decor1_Texture, _decor2_Texture, _decor3_Texture, _decor4_Texture, 
-        _decor5_Texture, _decor6_Texture, _decor7_Texture, _decor8_Texture, 
-        _decor9_Texture, _decor10_Texture, _decor11_Texture, _decor12_Texture, 
-        _decor13_Texture, _decor14_Texture, _decor15_Texture, _decor16_Texture, _decor17_Texture,
-        _mainCharacterHouse_Texture;
-
-    bool _texturesLoaded;
     std::vector<cpoint> _enemyPath;
     // One flag per tile, filled in once after the decorations are loaded.
     // isDecorated used to walk eighteen decoration vectors on every call, and
@@ -137,7 +205,6 @@ private:
     void buildDecorationMask();
 
     // --- Private Methods ---
-    void loadTileTextures();
     void initializeGridFromMapData();
     void assignTileTextures();
     void loadMapFromTxtFile(const std::string& filePath, const std::string& mapId);
@@ -216,7 +283,21 @@ private:
 public:
     cmap(const std::string& dataFilePath, const std::string& mapId);
     void calculateEnemyPath(const std::string& mapId);
-    void render(sf::RenderWindow& window);
+    void render(sf::RenderTarget& window);
+
+    // Map moi: mot anh nen ve san, diem re / den / mau troi doc tu tep du lieu.
+    struct Lamp0 {
+        sf::Vector2f p;
+        float r;
+        sf::Color c;
+    };
+
+    std::vector<Lamp0> lights;
+    bool night = false;
+    sf::Color ambient = sf::Color::White, fog = sf::Color::Transparent;
+    sf::Color soil = sf::Color::Transparent; // mau quang dat duoi chan tru; trong suot = giu dat cam cua sprite
+    std::string weather;                     // "rain", "leaves", "snow"; chu khac hoac thieu = troi quang
+    int branch = -1, forceBranch = -1; // nhanh re cua MAP_4, luu vao tep save
     TileType getTileType(int row, int col) const;
     bool isBuildable(int row, int col) const;
     cpoint getPixelPosition(float row, float col, PositionContext context = PositionContext::EnemyPath) const;

@@ -1,470 +1,365 @@
 ﻿#include "cgame.h"
 #include "GameView.h"
 #include "SoundManager.h"
-#include <iostream>
-#include <sstream>
-#include <random>
+#include "TextureManager.h"
+#include "cnewtowers.h"
 #include <algorithm>
-#include <fstream>
-#include <iomanip>
 #include <cmath>
-#include "carchertower.h"
-#include "ccannontower.h"
-
+#include <fstream>
+#include <iostream>
+#include <set>
+#include <filesystem>
+#include <sstream>
+using V = sf::Vector2f;
+using C = sf::Color;
 static int nextTowerId = 0;
 
+static float len(V v) {
+    return std::hypot(v.x, v.y);
+}
+
 cgame::cgame() : _rng(std::random_device{}()) {
-    _map = nullptr;
-    loadFont();
-    setupUI();
     setupEnemyTypes();
     setupTowerTypes();
-    _isPaused = false;
+    setupNewTypes();
+    for (auto& b : _towerBlueprints) {
+        for (auto& d : b.second) {
+            _towerPaths.insert({ d.build_texturePath, d.attack_texturePath, d.idle_texturePath });
+        }
+    }
 }
 
 cgame::~cgame() {
-    if (_map) {
-        delete _map;
-        _map = nullptr;
-    }
+    delete _map;
 }
 
-void cgame::selectTowerToBuild(const std::string& typeId) {
-    auto it = _towerBlueprints.find(typeId);
-    if (it == _towerBlueprints.end() || it->second.empty()) {
-        std::cerr << "Loi: Khong tim thay thong tin cho tru loai: " << typeId << std::endl;
-        return;
-    }
-
-    const auto& blueprint = it->second;
-    int buildCost = blueprint[0].cost;
-
-    if (buildCost > 0 && _money >= buildCost) {
-        _selectingAbilityTarget = false;
-        _selectingTowerToBuild = true;
-        _selectedTowerType = typeId;
-        for (auto& button : _towerSelectionButtons) {
-            if (button.towerTypeId == typeId) {
-                button.buttonShape.setOutlineColor(sf::Color::Yellow);
-            }
-            else {
-                button.buttonShape.setOutlineColor(sf::Color(60, 60, 80, 255));
-            }
-        }
-
-        static sf::Texture previewTexture;
-        if (previewTexture.loadFromFile(blueprint[0].idle_texturePath)) {
-            _towerPlacementPreview.setTexture(previewTexture);
-            _towerPlacementPreview.setTextureRect(sf::IntRect(
-                blueprint[0].idle_startFrame * blueprint[0].frameSize.x, 0,
-                blueprint[0].frameSize.x, blueprint[0].frameSize.y
-            ));
-        }
-        else {
-            std::cerr << "Loi tai texture preview thap!" << std::endl;
-            _selectingTowerToBuild = false;
-            return;
-        }
-        sf::FloatRect bounds = _towerPlacementPreview.getLocalBounds();
-        _towerPlacementPreview.setOrigin(bounds.width / 2.f, bounds.height - blueprint[0].frameOffsetY);
-    }
-    else {
-        std::cout << "Khong du tien de mua tru " << typeId << "!" << std::endl;
-    }
-}
-
-
-void cgame::loadMap(const std::string& mapId, const std::string& dataFilePath) {
-    std::cout << "Loading map: " << mapId << " from " << dataFilePath << std::endl;
+void cgame::loadMap(const std::string& mapId, const std::string& file) {
     _currentMapId = mapId;
-    if (_map) {
-        delete _map;
-        _map = nullptr;
-    }
-    _map = new cmap(dataFilePath, mapId);
+    delete _map;
+    _map = nullptr;
     resetGame();
+    _map = new cmap(file, mapId);
+    _groundReady = false;
+    const std::string& w = _map->weather;
+    fx.weather = w == "rain" ? Fx::RAIN : w == "leaves" ? Fx::LEAVES : w == "snow" ? Fx::SNOW : Fx::CLEAR;
 }
 
-// The two towers used to be near-identical: same range, same fire rate, same
-// damage, and the cannon simply added a flat +10. They now fill different
-// roles - the archer is the cheap, fast single-target option, the cannon is
-// the expensive, slow one that hits a whole group at once.
-void cgame::setupTowerTypes() {
-    _towerBlueprints.clear();
-
-    // --- ARCHER TOWER: cheap, long range, fast, single target ---
-    sf::Vector2i archerFrameSize = { 70, 115 };
-    int archerFrameOffsetY = 15;
-    std::vector<TowerLevelData> archerLevels;
-    archerLevels.push_back(TowerLevelData{
-        /*level*/ 1, /*cost*/ 60,
-        /*frameSize*/ archerFrameSize, /*frameOffsetY*/ archerFrameOffsetY,
-        /*build*/ "assets/2.png", 0, 3, 0.5f,
-        /*attack*/ "assets/2.png", 2, 2, 0.5f,
-        /*idle*/ "assets/2_idle.png", 0, 4, 2.0f,
-        /*range*/ 160.f, /*fireRate*/ 0.80f, /*damage*/ 18, /*bulletSpeed*/ 420.f,
-        /*bulletTexturePath*/ "assets/bullet.png", /*splashRadius*/ 0.f
-        });
-    archerLevels.push_back(TowerLevelData{
-        /*level*/ 2, /*cost*/ 90,
-        archerFrameSize, archerFrameOffsetY,
-        "assets/3.png", 0, 3, 0.4f,
-        "assets/3.png", 2, 2, 0.4f,
-        "assets/3_idle.png", 0, 4, 1.8f,
-        190.f, 0.65f, 30, 460.f,
-        "assets/bullet.png", 0.f
-        });
-    archerLevels.push_back(TowerLevelData{
-        /*level*/ 3, /*cost*/ 140,
-        archerFrameSize, archerFrameOffsetY,
-        "assets/4.png", 0, 3, 0.4f,
-        "assets/4.png", 2, 2, 0.4f,
-        "assets/4_idle.png", 0, 6, 1.8f,
-        225.f, 0.50f, 46, 500.f,
-        "assets/bullet.png", 0.f
-        });
-    _towerBlueprints["ArcherTower"] = archerLevels;
-
-    // --- CANNON TOWER: expensive, short range, slow, splash damage ---
-    sf::Vector2i cannonFrameSize = { 70, 115 };
-    int cannonFrameOffsetY = 15;
-    std::vector<TowerLevelData> cannonLevels;
-    cannonLevels.push_back(TowerLevelData{
-        /*level*/ 1, /*cost*/ 110,
-        cannonFrameSize, cannonFrameOffsetY,
-        "assets/5.png", 0, 3, 0.5f,
-        "assets/5.png", 2, 2, 0.5f,
-        "assets/5_idle.png", 0, 6, 2.0f,
-        /*range*/ 135.f, /*fireRate*/ 1.80f, /*damage*/ 46, /*bulletSpeed*/ 300.f,
-        "assets/fire.png", /*splashRadius*/ 55.f
-        });
-    cannonLevels.push_back(TowerLevelData{
-        /*level*/ 2, /*cost*/ 165,
-        cannonFrameSize, cannonFrameOffsetY,
-        "assets/6.png", 0, 3, 0.4f,
-        "assets/6.png", 2, 2, 0.4f,
-        "assets/6_idle.png", 0, 6, 1.8f,
-        155.f, 1.60f, 78, 320.f,
-        "assets/fire.png", 66.f
-        });
-    cannonLevels.push_back(TowerLevelData{
-        /*level*/ 3, /*cost*/ 240,
-        cannonFrameSize, cannonFrameOffsetY,
-        "assets/7.png", 0, 3, 0.4f,
-        "assets/7.png", 2, 2, 0.4f,
-        "assets/7_idle.png", 0, 6, 1.8f,
-        175.f, 1.40f, 120, 340.f,
-        "assets/fire.png", 78.f
-        });
-    _towerBlueprints["CannonTower"] = cannonLevels;
+void cgame::resetGame() {
+    resetGameStats();
 }
 
-const TowerLevelData* cgame::getTowerNextLevelData(const std::string& typeId, int currentLevel) const {
-    auto it = _towerBlueprints.find(typeId);
-    if (it != _towerBlueprints.end()) {
-        const auto& levels = it->second;
-        if (static_cast<size_t>(currentLevel) < levels.size()) {
-            return &levels[currentLevel];
-        }
+void cgame::capLives() {
+    _maxLives = std::max(_maxLives, _lives);
+    if (_mode == HARD) {
+        _maxLives = std::min(_maxLives, HARD_LIVES);
+        _lives = std::min(_lives, _maxLives);
     }
-    return nullptr;
-}
-
-void cgame::setupEnemyTypes() {
-    _availableEnemyTypes.clear();
-    // --- GOBLIN ---
-    EnemyType goblin;
-    goblin.frameSize = { 48, 48 }; goblin.frameCount = 6; goblin.stride = 48;
-    goblin.name = "Goblin"; goblin.health = 120; goblin.speed = 20.f; goblin.scale = 2.0f;
-    goblin.moneyValue = 30; goblin.armour = 0; goblin.livesCost = 1;
-    goblin.texturePaths[EnemyState::WALKING][MovementDirection::UP] = "assets/U_Walk.png";
-    goblin.texturePaths[EnemyState::WALKING][MovementDirection::DOWN] = "assets/D_Walk.png";
-    goblin.texturePaths[EnemyState::WALKING][MovementDirection::SIDE] = "assets/S_Walk.png";
-    goblin.texturePaths[EnemyState::DYING][MovementDirection::UP] = "assets/U_Death.png";
-    goblin.texturePaths[EnemyState::DYING][MovementDirection::DOWN] = "assets/D_Death.png";
-    goblin.texturePaths[EnemyState::DYING][MovementDirection::SIDE] = "assets/S_Death.png";
-    _availableEnemyTypes.push_back(goblin);
-    // --- WOLF ---
-    EnemyType wolf = goblin;
-    wolf.name = "Wolf"; wolf.health = 60; wolf.speed = 35.f; wolf.scale = 1.2f;
-    wolf.moneyValue = 20; wolf.armour = 0; wolf.livesCost = 1;
-    wolf.texturePaths[EnemyState::WALKING][MovementDirection::UP] = "assets/U1_Walk.png";
-    wolf.texturePaths[EnemyState::WALKING][MovementDirection::DOWN] = "assets/D1_Walk.png";
-    wolf.texturePaths[EnemyState::WALKING][MovementDirection::SIDE] = "assets/S1_Walk.png";
-    wolf.texturePaths[EnemyState::DYING][MovementDirection::UP] = "assets/U1_Death.png";
-    wolf.texturePaths[EnemyState::DYING][MovementDirection::DOWN] = "assets/D1_Death.png";
-    wolf.texturePaths[EnemyState::DYING][MovementDirection::SIDE] = "assets/S1_Death.png";
-    _availableEnemyTypes.push_back(wolf);
-    // --- BEE ---
-    EnemyType bee = goblin;
-    bee.name = "Bee"; bee.health = 250; bee.speed = 15.f; bee.scale = 1.5f;
-    bee.moneyValue = 22; bee.armour = 4; bee.livesCost = 1;
-    bee.texturePaths[EnemyState::WALKING][MovementDirection::UP] = "assets/U2_Walk.png";
-    bee.texturePaths[EnemyState::WALKING][MovementDirection::DOWN] = "assets/D2_Walk.png";
-    bee.texturePaths[EnemyState::WALKING][MovementDirection::SIDE] = "assets/S2_Walk.png";
-    bee.texturePaths[EnemyState::DYING][MovementDirection::UP] = "assets/U2_Death.png";
-    bee.texturePaths[EnemyState::DYING][MovementDirection::DOWN] = "assets/D2_Death.png";
-    bee.texturePaths[EnemyState::DYING][MovementDirection::SIDE] = "assets/S2_Death.png";
-    _availableEnemyTypes.push_back(bee);
-    // --- SLIME ---
-    EnemyType slime = goblin;
-    slime.name = "Slime"; slime.health = 150; slime.speed = 20.f; slime.scale = 2.0f;
-    slime.moneyValue = 20; slime.armour = 2; slime.livesCost = 1;
-    slime.texturePaths[EnemyState::WALKING][MovementDirection::UP] = "assets/U3_Walk.png";
-    slime.texturePaths[EnemyState::WALKING][MovementDirection::DOWN] = "assets/D3_Walk.png";
-    slime.texturePaths[EnemyState::WALKING][MovementDirection::SIDE] = "assets/S3_Walk.png";
-    slime.texturePaths[EnemyState::DYING][MovementDirection::UP] = "assets/U3_Death.png";
-    slime.texturePaths[EnemyState::DYING][MovementDirection::DOWN] = "assets/D3_Death.png";
-    slime.texturePaths[EnemyState::DYING][MovementDirection::SIDE] = "assets/S3_Death.png";
-    _availableEnemyTypes.push_back(slime);
-    // --- SLIME 1 ---
-    EnemyType slime1 = goblin;
-    slime1.name = "King Slime"; slime1.health = 150; slime1.speed = 20.f; slime1.scale = 2.0f;
-    slime1.moneyValue = 24; slime1.armour = 3; slime1.livesCost = 1;
-    slime1.texturePaths[EnemyState::WALKING][MovementDirection::UP] = "assets/U3_Special.png";
-    slime1.texturePaths[EnemyState::WALKING][MovementDirection::DOWN] = "assets/D3_Special.png";
-    slime1.texturePaths[EnemyState::WALKING][MovementDirection::SIDE] = "assets/S3_Special.png";
-    slime1.texturePaths[EnemyState::DYING][MovementDirection::UP] = "assets/U3_Death2.png";
-    slime1.texturePaths[EnemyState::DYING][MovementDirection::DOWN] = "assets/D3_Death2.png";
-    slime1.texturePaths[EnemyState::DYING][MovementDirection::SIDE] = "assets/S3_Death2.png";
-    _availableEnemyTypes.push_back(slime1);
-    // --- HORSERIDER ---
-    EnemyType horserider;
-    horserider.frameSize = { 96, 96 }; horserider.frameCount = 6; horserider.stride = 96;
-    horserider.name = "Rider"; horserider.health = 200; horserider.speed = 30.f; horserider.scale = 1.5f;
-    horserider.moneyValue = 40; horserider.armour = 9; horserider.livesCost = 2;
-    horserider.texturePaths[EnemyState::WALKING][MovementDirection::UP] = "assets/U4_Walk.png";
-    horserider.texturePaths[EnemyState::WALKING][MovementDirection::DOWN] = "assets/D4_Walk.png";
-    horserider.texturePaths[EnemyState::WALKING][MovementDirection::SIDE] = "assets/S4_Walk.png";
-    horserider.texturePaths[EnemyState::DYING][MovementDirection::UP] = "assets/U4_Death.png";
-    horserider.texturePaths[EnemyState::DYING][MovementDirection::DOWN] = "assets/D4_Death.png";
-    horserider.texturePaths[EnemyState::DYING][MovementDirection::SIDE] = "assets/S4_Death.png";
-    _availableEnemyTypes.push_back(horserider);
-    // --- RAT ---
-    EnemyType rat = horserider;
-    rat.name = "Rat Brute"; rat.health = 400; rat.speed = 20.f; rat.scale = 2.0f;
-    rat.moneyValue = 80; rat.armour = 7; rat.livesCost = 2;
-    rat.texturePaths[EnemyState::WALKING][MovementDirection::UP] = "assets/U5_Walk.png";
-    rat.texturePaths[EnemyState::WALKING][MovementDirection::DOWN] = "assets/D5_Walk.png";
-    rat.texturePaths[EnemyState::WALKING][MovementDirection::SIDE] = "assets/S5_Walk.png";
-    rat.texturePaths[EnemyState::DYING][MovementDirection::UP] = "assets/U5_Death.png";
-    rat.texturePaths[EnemyState::DYING][MovementDirection::DOWN] = "assets/D5_Death.png";
-    rat.texturePaths[EnemyState::DYING][MovementDirection::SIDE] = "assets/S5_Death.png";
-    _availableEnemyTypes.push_back(rat);
-    // --- WIZARD ---
-    EnemyType wizard = horserider;
-    wizard.name = "Wizard Boss"; wizard.health = 1400; wizard.speed = 15.f; wizard.scale = 2.0f;
-    wizard.moneyValue = 250; wizard.armour = 12; wizard.livesCost = 5;
-    wizard.texturePaths[EnemyState::WALKING][MovementDirection::UP] = "assets/U6_Walk.png";
-    wizard.texturePaths[EnemyState::WALKING][MovementDirection::DOWN] = "assets/D6_Walk.png";
-    wizard.texturePaths[EnemyState::WALKING][MovementDirection::SIDE] = "assets/S6_Walk.png";
-    wizard.texturePaths[EnemyState::DYING][MovementDirection::UP] = "assets/U6_Death.png";
-    wizard.texturePaths[EnemyState::DYING][MovementDirection::DOWN] = "assets/D6_Death.png";
-    wizard.texturePaths[EnemyState::DYING][MovementDirection::SIDE] = "assets/S6_Death.png";
-    _availableEnemyTypes.push_back(wizard);
 }
 
 void cgame::resetGameStats() {
-    _isPaused = false;
-    _lives = 15;
-    _maxLives = 15;
-    // Was 1000 with 50-gold towers, which meant the whole map could be filled
-    // before the first enemy appeared. The player now has to earn the board.
-    _money = 260;
-    _currentWave = 0;
+    const Progress& pr = progress();
+    _maxLives = _lives = 15 + pr.val(UP_LIVES);
+    capLives();
+    _money = (_currentMapId == "MAP_4" ? 400 : _currentMapId > "MAP_4" ? 320 : 260) + pr.val(UP_GOLD);
+    _am = 50.f + pr.val(UP_AM);
+    fx.calm = pr.reduceFx;
+    _currentWave = _enemiesPerWave = _enemiesSpawnedThisWave = _enemiesDefeated = _speedStep = _eventDoneWave = 0;
     _totalWaves = totalWavesForCurrentMap();
-    _enemiesPerWave = 0;
-    _spawnQueue.clear();
-    _spawnInterval = sf::seconds(1.2f);
-    _timeSinceLastSpawn = sf::Time::Zero;
-    _enemiesSpawnedThisWave = 0;
-    _isGameOver = false;
-    _inIntermission = false;
-    _intermissionTime = sf::seconds(12.f);
-    _intermissionTimer = sf::Time::Zero;
-    _levelWon = false;
-    _waveInProgress = false;
     _currentWaveEnemyTypeIndex = -1;
-    _isFastForward = false;
-    _speedStep = 0;
-    _gameSpeedMultiplier = 1.0f;
-    _ffButtonSprite.setColor(sf::Color::White);
+    _spawnInterval = sf::seconds(1.2f);
+    _timeSinceLastSpawn = _intermissionTimer = _levelTime = sf::Time::Zero;
+    _instructionsDismissed = _isGameOver = _levelWon = _waveInProgress = _inIntermission = _isPaused = _levelIsActive =
+        _settled = false;
+    _fireCd = _bolt = _leakT = _denyT = _bannerT = _goldShake = _heartShake = _goldBump = _sellArm = 0;
+    _leaks.clear();
+    _bellsUsed = 0;
+    _cast = NONE;
+    _event = EV_NONE;
+    _eventChoices.clear();
+    _placing.clear();
+    _selected = nullptr;
+    _toast = -1;
+    _toastT = 0;
     _enemies.clear();
     _towers.clear();
     _bullets.clear();
-    _selectingTowerToBuild = false;
-    _selectedTower = nullptr;
-    _isUpgradePanelVisible = false;
-    _instructionsDismissed = false;
-    _abilityMaxCooldown = sf::seconds(25.f);
-    _abilityCooldown = sf::Time::Zero;
-    _selectingAbilityTarget = false;
-    _abilityBlasts.clear();
-    _floatingTexts.clear();
+    _floats.clear();
+    _pendingSpawns.clear();
+    _strikes.clear();
+    _spawnQueue.clear();
     _pendingWaveQueue.clear();
     _pendingWaveNumber = -1;
-    _renderOrder.clear();
     nextTowerId = 0;
-    _enemiesDefeated = 0;
-    _levelTime = sf::Time::Zero;
-    _levelIsActive = false;
-    _messageText.setString("");
-    _timerText.setString("");
+    fx.clear();
 }
 
-int cgame::totalWavesForCurrentMap() const {
-    // The last map is the long one; the rest share a shorter campaign.
-    return (getCurrentMapId() == "MAP_4") ? 10 : 8;
+const TowerLevelData* cgame::getTowerNextLevelData(const std::string& t, int lv) const {
+    auto it = _towerBlueprints.find(t);
+    return it != _towerBlueprints.end() && size_t(lv) < it->second.size() ? &it->second[lv] : nullptr;
 }
 
-// Builds the spawn order for a given wave number.
-//
-// The old version picked one random enemy type and spawned N copies of it, so
-// every wave was a single wall of identical monsters and the tower you needed
-// was pure luck. Waves are now mixed: the roster widens as the level goes on,
-// the toughest unlocked type leads the second half, and the final wave is a
-// boss with an escort instead of a lone wizard.
-//
-// This is a pure function of the wave number and the RNG, so the result can be
-// generated ahead of time and shown to the player as a preview.
-std::vector<int> cgame::makeWaveComposition(int waveNumber) {
-    std::vector<int> queue;
-    if (_availableEnemyTypes.empty()) return queue;
-
-    const int BOSS_INDEX = 7;
-    const bool isFinalWave = (waveNumber >= totalWavesForCurrentMap());
-
-    // Enemy types unlocked so far, in roughly increasing order of threat.
-    static const int unlockOrder[] = { 0, 1, 3, 2, 4, 5, 6 };
-    const int unlockCount = static_cast<int>(sizeof(unlockOrder) / sizeof(unlockOrder[0]));
-
-    int unlocked = waveNumber;
-    if (unlocked < 1) unlocked = 1;
-    if (unlocked > unlockCount) unlocked = unlockCount;
-
-    std::vector<int> pool;
-    for (int i = 0; i < unlocked; ++i) {
-        if (static_cast<size_t>(unlockOrder[i]) < _availableEnemyTypes.size()) {
-            pool.push_back(unlockOrder[i]);
+// Sprite tru ve san mot quang dat cam (hop voi co o map cu). Quang do duoc doi theo dat cua map moi, va xoa han khi ve
+// len HUD.
+static void repaintHalo(sf::Image& im, C to) {
+    const int W = im.getSize().x, H = im.getSize().y;
+    const C soil(0xeb, 0x96, 0x61), dark(0xd9, 0x81, 0x4f), gone(1, 2, 3, 0);
+    std::vector<sf::Vector2i> st;
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            if (!im.getPixel(x, y).a || !x || !y || x == W - 1 || y == H - 1) {
+                st.push_back({ x, y });
+            }
         }
     }
-    if (pool.empty()) pool.push_back(0);
-
-    std::uniform_int_distribution<int> dist(0, static_cast<int>(pool.size()) - 1);
-
-    if (isFinalWave) {
-        // Escort first, boss last, so the player has to hold the line and then
-        // still have something left for the boss.
-        const int escortCount = 6 + waveNumber;
-        for (int i = 0; i < escortCount; ++i) queue.push_back(pool[dist(_rng)]);
-        if (static_cast<size_t>(BOSS_INDEX) < _availableEnemyTypes.size()) {
-            queue.push_back(BOSS_INDEX);
+    std::vector<char> seen(W * H, 0);
+    for (auto& p : st) {
+        seen[p.y * W + p.x] = 1;
+    }
+    while (!st.empty()) {
+        const auto p = st.back();
+        st.pop_back();
+        const C c = im.getPixel(p.x, p.y);
+        const bool a = c == soil, b = c == dark;
+        if (a || b) {
+            im.setPixel(p.x, p.y, !to.a ? gone : a ? to : C(to.r * 5 / 6, to.g * 5 / 6, to.b * 5 / 6));
         }
+        else if (c.a) {
+            continue;
+        }
+        for (int k = 0; k < 8; ++k) {
+            static const int dx[] = { 1, -1, 0, 0, 1, 1, -1, -1 }, dy[] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+            const int x = p.x + dx[k], y = p.y + dy[k];
+            if (x < 0 || y < 0 || x >= W || y >= H || seen[y * W + x]) {
+                continue;
+            }
+            const C q = im.getPixel(x, y);
+            if (q == soil || q == dark) {
+                seen[y * W + x] = 1;
+                st.push_back({ x, y });
+            }
+        }
+    }
+}
+
+sf::Texture& cgame::getTexture(const std::string& p) {
+    const bool ui = p.back() == '!', tower = ui || _towerPaths.count(p);
+    const C soil = _map ? _map->soil : C::Transparent;
+    const std::string file = ui ? p.substr(0, p.size() - 1) : p,
+                      key = tower && !ui && soil.a ? p + "@" + _currentMapId : p;
+    if (key == file) {
+        return TextureManager::getTexture(p);
+    }
+    // Anh tru da doi quang dat: chung kho voi TextureManager, ca chuong trinh chi doc dia va day len GPU mot lan.
+    auto& store = TextureManager::s_Textures;
+    auto it = store.find(key);
+    if (it != store.end()) {
+        return it->second;
+    }
+    sf::Texture& t = store[key];
+    sf::Image im;
+    if (!TextureManager::loadImage(im, file)) {
+        t.setRepeated(true); // khung cat vuot ra ngoai anh thay the van co hinh
     }
     else {
-        const int total = 6 + waveNumber * 2;
-        for (int i = 0; i < total; ++i) queue.push_back(pool[dist(_rng)]);
-        // Put the toughest unlocked type at the front of the second half so the
-        // wave escalates rather than arriving all at once.
-        if (queue.size() > 4) queue[queue.size() / 2] = pool.back();
+        repaintHalo(im, ui ? C(0, 0, 0, 0) : soil);
     }
-    return queue;
+    t.loadFromImage(im);
+    return t;
 }
 
-// Generates the next wave ahead of time so it can be previewed. Once made, it
-// is cached, otherwise the preview would show a different wave than the one
-// that actually arrives.
+long cgame::calculateScore() const {
+    return std::max(0L, _enemiesDefeated * 100L - long(_levelTime.asSeconds()));
+}
+
+int cgame::settle() {
+    if (_settled || !isGameOver()) {
+        return 0;
+    }
+    _settled = true;
+    Progress& p = progress();
+    if (_mode == ENDLESS) {
+        int& b = p.best[_currentMapId];
+        b = std::max(b, _currentWave);
+        p.shards += _currentWave * 2;
+        p.save();
+        return _currentWave * 2;
+    }
+    if (!_levelWon) {
+        return 0;
+    }
+    return _mode == HARD ? p.rewardHard(_currentMapId) : p.reward(_currentMapId, stars());
+}
+
+int cgame::towerCost(const std::string& t) const {
+    int n = 0;
+    for (auto& q : _towers) {
+        n += q->getTypeId() == t && !q->isPendingRemoval();
+    }
+    return int(std::lround(_towerBlueprints.at(t)[0].cost * (1 + COST_STEP * n)));
+}
+
+std::string cgame::hint() const {
+    int type = -1, lost = 0;
+    for (auto& [t, n] : _leaks) {
+        if (n * _availableEnemyTypes[t].livesCost > lost) {
+            lost = n * _availableEnemyTypes[t].livesCost;
+            type = t;
+        }
+    }
+    if (type >= 0) {
+        const EnemyType& e = _availableEnemyTypes[type];
+        return std::to_string(_leaks.at(type)) + " " + e.name + " lọt cổng. Thử: " + e.counter;
+    }
+    if (!_levelWon) {
+        return "Hết mạng rồi. Đặt nhiều loại trụ gần nhau để có Hòa âm, giữ chuông cho lúc quái sát cổng.";
+    }
+    return std::string("Không con nào lọt") + (_bellsUsed ? "." : ", mà chưa cần gõ chuông lần nào.") +
+           (_mode == CAMPAIGN && stars() == 3 ? " Đã mở Thử thách ở màn này."
+                                              : " Thử chế độ Vô tận xem đi được bao xa.");
+}
+
+// Hoa am: moi loai tru KHAC dung trong HARM_R cong them HARM_K sat thuong (toi da 4 loai).
+int cgame::harmony(V p, const std::string& type, std::vector<const cbasictower*>* links) const {
+    std::map<std::string, const cbasictower*> near;
+    for (auto& q : _towers) {
+        if (q->isPendingRemoval() || q->getCurrentState() == cbasictower::SELLING || q->getTypeId() == type) {
+            continue;
+        }
+        const float d = len(q->getPosition() - p);
+        if (d > HARM_R) {
+            continue;
+        }
+        auto& n = near[q->getTypeId()];
+        if (!n || d < len(n->getPosition() - p)) {
+            n = q.get();
+        }
+    }
+    if (links) {
+        for (auto& n : near) {
+            links->push_back(n.second);
+        }
+    }
+    return (int)near.size();
+}
+
+void cgame::refreshHarmony() {
+    for (auto& t : _towers) {
+        t->harm = 1 + HARM_K * harmony(t->getPosition(), t->getTypeId());
+    }
+}
+
+// Con lai theo loai: trong dot thi con song + chua ra, luc nghi thi dot ke.
+std::vector<std::pair<int, int>> cgame::waveSummary() const {
+    std::vector<std::pair<int, int>> v;
+    auto add = [&](int t, int n) {
+        if (t < 0 || t >= (int)_availableEnemyTypes.size()) {
+            return;
+        }
+        auto it = std::find_if(v.begin(), v.end(), [t](auto& p) { return p.first == t; });
+        if (it == v.end()) {
+            v.push_back({ t, n });
+        }
+        else {
+            it->second += n;
+        }
+    };
+    if (!_waveInProgress) {
+        for (int t : _pendingWaveQueue) {
+            add(t, 1);
+        }
+        return v;
+    }
+    for (int i = 0; i < (int)_spawnQueue.size(); ++i) {
+        add(_spawnQueue[i], i >= _enemiesSpawnedThisWave);
+    }
+    for (auto& e : _enemies) {
+        if (e.isAlive()) {
+            add(e.getTypeIndex(), 1);
+        }
+    }
+    return v;
+}
+
+float cgame::gateDanger() const {
+    if (!_map || _map->getEnemyPath().empty()) {
+        return 0;
+    }
+    const V g = _map->getEnemyPath().back().toVector2f();
+    float k = 0;
+    for (auto& e : _enemies) {
+        if (e.isAlive()) {
+            k = std::max(k, 1 - len(e.getPosition() - g) / 360);
+        }
+    }
+    return k;
+}
+
+// ===================================================================== dot
 void cgame::ensurePendingWave() {
-    const int nextWave = _currentWave + 1;
-    if (_pendingWaveNumber == nextWave && !_pendingWaveQueue.empty()) return;
-    if (nextWave > totalWavesForCurrentMap()) {
+    const int next = _currentWave + 1;
+    if (_pendingWaveNumber == next && !_pendingWaveQueue.empty()) {
+        return;
+    }
+    if (next > totalWavesForCurrentMap()) {
         _pendingWaveQueue.clear();
         _pendingWaveNumber = -1;
         return;
     }
-    _pendingWaveQueue = makeWaveComposition(nextWave);
-    _pendingWaveNumber = nextWave;
-}
-
-// "6x Goblin, 4x Rider (armour 9)" - lets the player pick towers for what is
-// actually coming instead of guessing, the way Kingdom Rush previews a wave.
-std::string cgame::describeWave(const std::vector<int>& queue) const {
-    if (queue.empty()) return "";
-
-    // Counts in first-appearance order.
-    std::vector<std::pair<int, int>> counts;
-    for (int typeIndex : queue) {
-        auto it = std::find_if(counts.begin(), counts.end(),
-            [typeIndex](const std::pair<int, int>& entry) { return entry.first == typeIndex; });
-        if (it == counts.end()) counts.emplace_back(typeIndex, 1);
-        else it->second++;
+    _pendingWaveQueue = makeWaveComposition(next);
+    _pendingWaveNumber = next;
+    // Chot nhanh duong TRUOC dot de nguoi choi thay mui ten. Dot 1 di duoi, dot 2 di tren, de nguoi choi biet co hai
+    // nhanh luc quai con yeu.
+    if (_map && _enemies.empty()) {
+        const int coin = _rng() & 1;
+        _map->forceBranch = next == 1 ? 0 : next == 2 ? 1 : coin;
+        _map->calculateEnemyPath(_currentMapId);
     }
-
-    std::stringstream out;
-    for (size_t i = 0; i < counts.size(); ++i) {
-        if (static_cast<size_t>(counts[i].first) >= _availableEnemyTypes.size()) continue;
-        const EnemyType& type = _availableEnemyTypes[counts[i].first];
-        if (i > 0) out << ",  ";
-        out << counts[i].second << "x " << type.name;
-        if (type.armour > 0) out << " (armour " << type.armour << ")";
-    }
-    return out.str();
 }
 
 void cgame::buildWaveComposition() {
-    // Prefer the queue that was previewed to the player.
-    if (_pendingWaveNumber == _currentWave && !_pendingWaveQueue.empty()) {
-        _spawnQueue = _pendingWaveQueue;
-    }
-    else {
-        _spawnQueue = makeWaveComposition(_currentWave);
-    }
+    _spawnQueue = _pendingWaveNumber == _currentWave && !_pendingWaveQueue.empty() ? _pendingWaveQueue
+                                                                                   : makeWaveComposition(_currentWave);
     _pendingWaveQueue.clear();
     _pendingWaveNumber = -1;
-
-    _enemiesPerWave = static_cast<int>(_spawnQueue.size());
+    _enemiesPerWave = (int)_spawnQueue.size();
     _currentWaveEnemyTypeIndex = _spawnQueue.empty() ? -1 : _spawnQueue.front();
 }
 
 void cgame::startNextWave() {
+    if (_waveInProgress || isGameOver()) {
+        return;
+    }
+    ensurePendingWave();
     _bullets.clear();
-    if (_waveInProgress || _isGameOver || _levelWon) return;
     if (_currentWave == 0) {
         _levelIsActive = true;
         _instructionsDismissed = true;
     }
     _totalWaves = totalWavesForCurrentMap();
     _currentWave++;
-
     buildWaveComposition();
-
-    // Later waves arrive in a tighter stream.
-    float interval = 1.3f - _currentWave * 0.06f;
-    if (interval < 0.45f) interval = 0.45f;
-    _spawnInterval = sf::seconds(interval);
-
+    _spawnInterval = sf::seconds(std::max(.45f, 1.3f - _currentWave * .06f));
     _enemiesSpawnedThisWave = 0;
     _waveInProgress = true;
     _inIntermission = false;
-    _timeSinceLastSpawn = _spawnInterval; // First enemy appears immediately.
-    _messageText.setString("");
-    _timerText.setString("");
-    _enemies.reserve(_enemies.size() + _enemiesPerWave);
-    if (_map) _map->calculateEnemyPath(getCurrentMapId());
-    std::cout << "Wave " << _currentWave << "/" << _totalWaves
-        << " start. Enemies: " << _enemiesPerWave << std::endl;
+    _timeSinceLastSpawn = _spawnInterval;
+    _bannerT = 2.2f;
+    _enemies.reserve(_enemies.size() + _enemiesPerWave + 16);
+    for (auto& t : _towers) {
+        t->rangeK = _event == EV_FOG ? .85f : 1.f;
+    }
 }
 
-// Starting a wave early pays a bounty proportional to the time skipped, which
-// gives a skilled player a real reason to press N instead of always waiting.
 void cgame::requestNextWave() {
-    if (_isGameOver || _levelWon || _waveInProgress) return;
-
-    if (_inIntermission && _intermissionTimer > sf::Time::Zero) {
-        const int bonus = static_cast<int>(_intermissionTimer.asSeconds()) * 4;
-        if (bonus > 0) {
-            _money += bonus;
-            std::cout << "Early call bonus: +" << bonus << " gold" << std::endl;
+    if (isGameOver() || _waveInProgress || !_eventChoices.empty()) {
+        return;
+    }
+    const int b = callBonus();
+    _money += b;
+    if (b > 0) {
+        say({ 1700, 940 }, "+" + std::to_string(b), ui::YELLOW, 48, I_COIN);
+        for (int i = 0; i < 4; ++i) {
+            fx.coin({ 1620 + i * 50.f, 980 });
         }
     }
     _inIntermission = false;
@@ -472,1472 +367,1673 @@ void cgame::requestNextWave() {
     startNextWave();
 }
 
-void cgame::awardWaveClearBonus() {
-    const int bonus = 30 + _currentWave * 12;
-    _money += bonus;
-    std::cout << "Wave " << _currentWave << " cleared. Bonus: +" << bonus << " gold" << std::endl;
+void cgame::addEnemy(int type, float hpK, float at) {
+    EnemyType t = _availableEnemyTypes.at(type);
+    const int w = std::max(1, _currentWave);
+    t.health = std::max(1, int(t.health * hpScale(w) * hpK));
+    t.speed *= (1.f + std::min(w - 1, 15) * .04f) * (_event == EV_RED ? 1.2f : 1.f);
+    t.moneyValue = hpK < 1 ? t.moneyValue / 3 : t.moneyValue + w;
+    if (_event == EV_FOG) {
+        t.moneyValue = t.moneyValue * 5 / 4;
+    }
+    _enemies.emplace_back(this, t, type, _map->getEnemyPath());
+    if (at > 0) {
+        _enemies.back().setTravelled(at);
+    }
+    if (progress().seen.insert(type).second) {
+        progress().save();
+        _toast = type;
+        _toastT = 7;
+    }
 }
 
 void cgame::spawnEnemy() {
-    if (!_map) return;
-    if (_enemiesSpawnedThisWave >= _enemiesPerWave) return;
-    if (static_cast<size_t>(_enemiesSpawnedThisWave) >= _spawnQueue.size()) return;
-
-    const auto& path = _map->getEnemyPath();
-    if (path.empty()) return;
-
-    const int typeIndex = _spawnQueue[_enemiesSpawnedThisWave];
-    if (typeIndex < 0 || static_cast<size_t>(typeIndex) >= _availableEnemyTypes.size()) return;
-
-    const EnemyType& baseType = _availableEnemyTypes.at(typeIndex);
-    EnemyType finalType = baseType;
-    // Softer than the old 1.3^wave, which became unbeatable once the campaign
-    // grew past five waves.
-    finalType.health = static_cast<int>(baseType.health * std::pow(1.22, _currentWave - 1));
-    finalType.speed = baseType.speed * (1.f + (_currentWave - 1) * 0.04f);
-    finalType.moneyValue = baseType.moneyValue + _currentWave * 2;
-
-    _enemies.emplace_back(this, finalType, typeIndex, path);
-    _enemiesSpawnedThisWave++;
+    if (!_map || size_t(_enemiesSpawnedThisWave) >= _spawnQueue.size() || _map->getEnemyPath().empty()) {
+        return;
+    }
+    const int t = _spawnQueue[_enemiesSpawnedThisWave++];
+    if (t >= 0 && size_t(t) < _availableEnemyTypes.size()) {
+        addEnemy(t, 1, 0);
+    }
+    if (!_enemies.empty()) {
+        // Con cham thi gian ra, khoi dinh cuc.
+        const float gap = (_enemies.back().hitRadius() > 30 ? 90.f : 54.f) / _enemies.back().pace();
+        _spawnInterval = sf::seconds(std::max(std::max(.45f, 1.3f - _currentWave * .06f), gap));
+    }
 }
 
-namespace {
-    // Rain of Fire tuning. Damage ignores armour, which is what makes it the
-    // answer to a heavily armoured pack that the towers are chewing through
-    // too slowly.
-    const float ABILITY_RADIUS = 115.f;
-    const int ABILITY_DAMAGE = 130;
+// ===================================================================== su kien
+void cgame::offerEvent() {
+    if (_eventDoneWave >= _currentWave || (_currentWave + 1) % 3 != 0 || _currentWave + 1 > totalWavesForCurrentMap()) {
+        return;
+    }
+    _eventDoneWave = _currentWave;
+    std::vector<int> v;
+    for (int i = 0; i < EV_COUNT; ++i) {
+        v.push_back(i);
+    }
+    std::shuffle(v.begin(), v.end(), _rng);
+    _eventChoices.assign(v.begin(), v.begin() + 2);
+    _cast = NONE;
+    _placing.clear();
 }
 
-bool cgame::isAbilityReady() const {
-    return _abilityCooldown <= sf::Time::Zero;
+void cgame::chooseEvent(int k) {
+    if (_eventChoices.empty()) {
+        return;
+    }
+    const int e = k >= 0 && k < (int)_eventChoices.size() ? _eventChoices[k] : EV_NONE;
+    if (e == EV_MARKET) {
+        if (_money < 150) {
+            lackGold(150);
+            return;
+        }
+        if (_mode == HARD && _lives >= HARD_LIVES) {
+            deny("Thử thách: đã đủ " + std::to_string(HARD_LIVES) + " mạng");
+            return;
+        }
+        _money -= 150;
+        const int had = _lives;
+        _lives += 3;
+        capLives();
+        say({ 200, 200 }, "+" + std::to_string(_lives - had), ui::RED, 48, I_HEART);
+    }
+    else {
+        _event = e;
+    }
+    _eventChoices.clear();
 }
 
-float cgame::getAbilityCooldownRatio() const {
-    if (_abilityMaxCooldown <= sf::Time::Zero) return 1.f;
-    if (_abilityCooldown <= sf::Time::Zero) return 1.f;
-    return 1.f - (_abilityCooldown.asSeconds() / _abilityMaxCooldown.asSeconds());
+void cgame::gainAm(float v) {
+    if (_event == EV_RED) {
+        v *= 2;
+    }
+    _am = std::min(100.f, _am + v);
 }
 
-void cgame::castAbilityAt(const sf::Vector2f& target) {
-    if (!isAbilityReady()) return;
-
-    _abilityCooldown = _abilityMaxCooldown;
-    _selectingAbilityTarget = false;
-
-    AbilityBlast blast;
-    blast.position = target;
-    blast.radius = ABILITY_RADIUS;
-    _abilityBlasts.push_back(blast);
-
-    // -1 as the "already hit" id means nothing is excluded.
-    applySplashDamage(target, ABILITY_RADIUS, ABILITY_DAMAGE, -1, true);
-    SoundManager::playSoundEffect("assets/enemy_explode.ogg");
-    std::cout << "Rain of Fire cast at ("
-              << static_cast<int>(target.x) << ","
-              << static_cast<int>(target.y) << ")" << std::endl;
+// ===================================================================== sat thuong
+void cgame::say(V p, const std::string& s, C c, int size, int icon, int gold) {
+    FloatingText f{ s, p, c, .95f, size, icon, s, 1, gold };
+    // Cung luc, sat nhau, cung noi dung thi gop lai: "miễn ×4", "172 ×5"; tien thuong thi cong don.
+    const auto old = std::find_if(_floats.begin(), _floats.end(), [&](const FloatingText& q) {
+        return q.t > .6f && len(q.p - p) < 150 && (gold ? q.gold > 0 : !q.gold && q.base == s);
+    });
+    if (old != _floats.end()) {
+        f.n += old->n;
+        f.gold += old->gold;
+        f.p = old->p;
+        f.t = old->t;
+        f.s = gold ? "+" + std::to_string(f.gold) : s + " ×" + std::to_string(f.n);
+    }
+    else if (_floats.size() >= 40) {
+        return;
+    }
+    f.w = ui::width(f.s, size) + (icon >= 0 ? 36 : 8);
+    // Moi chu bay len cung mot toc do, nen luc sinh ra khong de nhau thi mai khong de nhau.
+    static const std::vector<V> TRY = [] {
+        std::vector<V> v;
+        for (int y = -8; y <= 8; ++y) {
+            for (int x = -4; x <= 4; ++x) {
+                v.push_back({ x * 44.f, y * 17.f });
+            }
+        }
+        std::stable_sort(v.begin(), v.end(), [](V a, V b) { return len(a) < len(b); });
+        return v;
+    }();
+    const V at = f.p;
+    const float rise = 42 * f.t;
+    for (const V& d : TRY) {
+        f.p.x = std::max(f.w / 2 + 12, std::min(1908 - f.w / 2, at.x + d.x));
+        f.p.y = std::max(size * .65f + 8 + rise, std::min(1060.f - size / 2, at.y + d.y));
+        const sf::FloatRect b = f.box(), path(b.left, b.top - rise, b.width, b.height + rise);
+        auto hit = [&](const sf::FloatRect& h) { return h.intersects(path); };
+        bool ok = !hit(_toastBox) && std::none_of(_hud.begin(), _hud.end(), hit);
+        for (auto q = _floats.begin(); ok && q != _floats.end(); ++q) {
+            ok = q == old || !q->box().intersects(b);
+        }
+        if (ok) {
+            if (old != _floats.end()) {
+                _floats.erase(old);
+            }
+            _floats.push_back(f);
+            return;
+        }
+    }
 }
 
-void cgame::spawnFloatingText(const sf::Vector2f& position, const std::string& label, const sf::Color& color) {
-    // Cap the list so a big splash kill cannot flood the screen.
-    if (_floatingTexts.size() > 40) return;
-
-    FloatingText entry;
-    entry.text.setFont(_gameFont);
-    entry.text.setString(label);
-    entry.text.setCharacterSize(16);
-    entry.text.setFillColor(color);
-    entry.text.setOutlineThickness(1.5f);
-    entry.text.setOutlineColor(sf::Color(0, 0, 0, 180));
-    const sf::FloatRect bounds = entry.text.getLocalBounds();
-    entry.text.setOrigin(bounds.left + bounds.width / 2.f, bounds.top + bounds.height / 2.f);
-    entry.text.setPosition(position);
-    entry.remaining = sf::seconds(0.9f);
-    _floatingTexts.push_back(entry);
+void cgame::flashScreen(C c) {
+    if (_time - _flashAt < .4f) {
+        return;
+    }
+    _flashAt = _time;
+    fx.flashColor = C(c.r, c.g, c.b, fx.calm ? c.a / 3 : c.a);
+    fx.flash = 1;
 }
 
-// Single place where a kill pays out, so bullets, splash and the ability all
-// reward the player identically.
-void cgame::onEnemyKilled(cenemy& enemy) {
-    const int reward = enemy.getMoneyValue();
-    _money += reward;
+void cgame::lackGold(int cost) {
+    _goldShake = .5f;
+    deny("Thiếu " + std::to_string(cost - _money) + " vàng");
+}
+
+bool cgame::damageEnemy(cenemy& e, int dmg, const V* from, bool ignoreArmour, float armourK) {
+    if (!e.isAlive()) {
+        return false;
+    }
+    const auto z = from ? e.zoneFrom(*from) : cenemy::SIDE_ZONE;
+    const int ar = int(e.armourAt(z) * armourK);
+    const V b = e.bodyCentre(), head(b.x, e.barY() - 22);
+    V d = from ? b - *from : V(0, -1);
+    d /= std::max(1.f, len(d));
+    if (z == cenemy::BACK) {
+        dmg += dmg * progress().val(UP_BACK) / 100;
+    }
+    const int eff = ignoreArmour ? dmg : std::max(1, dmg - ar);
+    if (from && !ignoreArmour) {
+        const bool shelled = e.armourAt(cenemy::FRONT) != e.armourAt(cenemy::BACK);
+        if (ar * 3 >= dmg) {
+            fx.blocked(b, d);
+            say(head, eff * 4 <= dmg ? "chặn " + std::to_string(eff) : "giáp " + std::to_string(eff), ui::DIM,
+                30, I_SHIELD);
+            if (std::abs(_time - _clang) > .15f) {
+                _clang = _time;
+                SoundManager::playSoundEffect("assets/new/sfx_clang.wav", 40);
+            }
+        }
+        else if (z == cenemy::BACK && shelled) {
+            fx.backHit(b, d);
+            say(head, "lưng " + std::to_string(eff), ui::YELLOW, 38);
+        }
+        else if (eff >= std::max(40.f, e.getMaxHealth() * .12f)) {
+            say(head, std::to_string(eff), C(255, 236, 170), eff >= 90 ? 40 : 32);
+        }
+    }
+    else if (eff >= std::max(40.f, e.getMaxHealth() * .12f)) {
+        say(head, std::to_string(eff), C(255, 200, 130), eff >= 90 ? 40 : 32);
+    }
+    e.flash();
+    const bool dead = e.takeDamage(eff, true);
+    if (dead) {
+        onEnemyKilled(e);
+    }
+    return dead;
+}
+
+void cgame::onEnemyKilled(cenemy& e) {
+    const int r = e.getMoneyValue();
+    _money += r;
     _enemiesDefeated++;
-    spawnFloatingText(enemy.getPosition(), "+" + std::to_string(reward), sf::Color(255, 220, 90));
+    gainAm(5);
+    const V b = e.bodyCentre();
+    say({ b.x, e.barY() - 22 }, "+" + std::to_string(r), ui::YELLOW, 32, -1, r);
+    fx.coin(b);
+    if (r >= 80) {
+        for (int i = -1; i < 2; i += 2) {
+            fx.coin(b + V(i * 26.f, 10));
+        }
+    }
+    fx.poof(b, _availableEnemyTypes[e.getTypeIndex()].color);
+    if (e.getKind() == EnemyType::SPLITTER) {
+        for (int k = 0; k < 2; ++k) {
+            _pendingSpawns.push_back({ 3, std::max(1.f, e.travelled() - 14 + k * 28), .5f });
+        }
+    }
+    if (e.hitRadius() > 30) {
+        fx.shake(6);
+        fx.poof(b, C(188, 173, 159, 200));
+    }
     SoundManager::playSoundEffect("assets/enemy_explode.ogg");
 }
 
-void cgame::updateEffects(sf::Time deltaTime) {
-    if (_abilityCooldown > sf::Time::Zero) {
-        _abilityCooldown -= deltaTime;
-        if (_abilityCooldown < sf::Time::Zero) _abilityCooldown = sf::Time::Zero;
-    }
-
-    for (auto& blast : _abilityBlasts) blast.elapsed += deltaTime;
-    _abilityBlasts.erase(std::remove_if(_abilityBlasts.begin(), _abilityBlasts.end(),
-        [](const AbilityBlast& b) { return b.elapsed >= b.duration; }), _abilityBlasts.end());
-
-    for (auto& entry : _floatingTexts) {
-        entry.remaining -= deltaTime;
-        entry.text.move(0.f, -entry.riseSpeed * deltaTime.asSeconds());
-    }
-    _floatingTexts.erase(std::remove_if(_floatingTexts.begin(), _floatingTexts.end(),
-        [](const FloatingText& t) { return t.remaining <= sf::Time::Zero; }), _floatingTexts.end());
-}
-
-void cgame::renderEffects(sf::RenderWindow& window) {
-    // Expanding, fading ring where the strike landed.
-    for (const auto& blast : _abilityBlasts) {
-        const float progress = blast.elapsed.asSeconds() / blast.duration.asSeconds();
-        const float radius = blast.radius * (0.35f + 0.65f * progress);
-        const sf::Uint8 alpha = static_cast<sf::Uint8>(210 * (1.f - progress));
-
-        sf::CircleShape ring(radius);
-        ring.setOrigin(radius, radius);
-        ring.setPosition(blast.position);
-        ring.setFillColor(sf::Color(255, 140, 40, static_cast<sf::Uint8>(alpha / 3)));
-        ring.setOutlineThickness(4.f);
-        ring.setOutlineColor(sf::Color(255, 200, 80, alpha));
-        window.draw(ring);
-    }
-
-    for (const auto& entry : _floatingTexts) {
-        sf::Text faded = entry.text;
-        const float alphaRatio = std::min(1.f, entry.remaining.asSeconds() / 0.4f);
-        sf::Color color = faded.getFillColor();
-        color.a = static_cast<sf::Uint8>(255 * alphaRatio);
-        faded.setFillColor(color);
-        sf::Color outline = faded.getOutlineColor();
-        outline.a = static_cast<sf::Uint8>(180 * alphaRatio);
-        faded.setOutlineColor(outline);
-        window.draw(faded);
-    }
-
-    // Aiming reticle while the strike is armed.
-    if (_selectingAbilityTarget) {
-        const sf::Vector2f mousePos = window.mapPixelToCoords(sf::Mouse::getPosition(window));
-        sf::CircleShape reticle(ABILITY_RADIUS);
-        reticle.setOrigin(ABILITY_RADIUS, ABILITY_RADIUS);
-        reticle.setPosition(mousePos);
-        reticle.setFillColor(sf::Color(255, 120, 40, 45));
-        reticle.setOutlineThickness(2.5f);
-        reticle.setOutlineColor(sf::Color(255, 190, 90, 220));
-        window.draw(reticle);
+void cgame::applySplashDamage(const V& c, float r, int dmg, int skip, bool ignore, bool air) {
+    if (r > 0) {
+        for (auto& e : _enemies) {
+            if (e.isAlive() && e.getId() != skip && (air || !e.isFlying()) && len(e.getPosition() - c) <= r) {
+                damageEnemy(e, dmg, nullptr, ignore);
+            }
+        }
     }
 }
 
-// Damages every living enemy inside a blast, skipping the one the bullet
-// already hit directly so it is not damaged twice by the same shot.
-void cgame::applySplashDamage(const sf::Vector2f& center, float radius, int damage,
-    int alreadyHitEnemyId, bool ignoreArmour) {
-    if (radius <= 0.f) return;
-    const float radiusSquared = radius * radius;
+void cgame::zapChain(V muzzle, V tower, cenemy* t, int dmg, int jumps, int level) {
+    std::set<int> hit;
+    V from = muzzle;
+    float k = 1;
+    for (int i = 0; i < jumps && t; ++i, k *= .8f) {
+        const V p = t->bodyCentre();
+        fx.zap(from, p, level > 1 && i == 0);
+        fx.zapHit(p);
+        hit.insert(t->getId());
+        damageEnemy(*t, int(dmg * k), &tower, false, .5f);
+        from = p;
+        t = nullptr;
+        float best = 125;
+        for (auto& e : _enemies) {
+            if (e.isAlive() && !hit.count(e.getId())) {
+                const float d = len(e.bodyCentre() - from);
+                if (d < best) {
+                    best = d;
+                    t = &e;
+                }
+            }
+        }
+    }
+}
 
-    for (auto& enemy : _enemies) {
-        if (!enemy.isAlive() || enemy.getId() == alreadyHitEnemyId) continue;
-
-        const sf::Vector2f delta = enemy.getPosition() - center;
-        if (delta.x * delta.x + delta.y * delta.y > radiusSquared) continue;
-
-        if (enemy.takeDamage(damage, ignoreArmour)) {
-            onEnemyKilled(enemy);
+void cgame::updateBullets(sf::Time dt) {
+    const bool trail = Fx::tick(_trailT, dt.asSeconds());
+    for (auto& b : _bullets) {
+        if (!b.isActive()) {
+            continue;
+        }
+        if (b.getTargetId() != -1) {
+            for (auto& e : _enemies) {
+                if (e.getId() == b.getTargetId()) {
+                    if (e.isAlive()) {
+                        b.steerTowards(e.bodyCentre(), dt);
+                    }
+                    break;
+                }
+            }
+        }
+        b.update(dt);
+        const V p = b.getPosition();
+        const bool far = b.kind == cbullet::BOLT && len(p - b.origin) > 560;
+        if (far) {
+            b.setActive(false);
+        }
+        if (!trail && !far) {
+            continue;
+        }
+        if (b.kind == cbullet::ARROW) {
+            fx.arrowTrail(p, b.dir());
+        }
+        else if (b.kind == cbullet::SHELL) {
+            fx.shellTrail(p);
+        }
+        else if (b.kind == cbullet::ICE) {
+            fx.iceTrail(p);
+        }
+        else {
+            fx.boltTrail(b.trail, p); // noi tu diem ve truoc nen vet lien net
+            b.trail = p;
         }
     }
 }
 
 void cgame::handleCollisions() {
-    for (auto& bullet : _bullets) {
-        if (!bullet.canCollide()) continue;
-        for (auto& enemy : _enemies) {
-            if (!enemy.isAlive()) continue;
-            if (!bullet.getGlobalBounds().intersects(enemy.getGlobalBounds())) continue;
-
-            bullet.setActive(false);
-            const int directHitId = enemy.getId();
-            if (enemy.takeDamage(bullet.getDamage())) {
-                onEnemyKilled(enemy);
+    for (auto& b : _bullets) {
+        if (!b.canCollide()) {
+            continue;
+        }
+        const V p = b.getPosition();
+        for (auto& e : _enemies) {
+            if (!e.isAlive() || (b.kind == cbullet::SHELL && e.isFlying())) {
+                continue;
             }
-            // Cannon shells damage the whole group around the impact.
-            applySplashDamage(bullet.getPosition(), bullet.getSplashRadius(),
-                bullet.getDamage(), directHitId);
+            const V c = e.bodyCentre();
+            if (b.kind == cbullet::BOLT) { // xuyen: xet ca doan bay trong khung nay
+                if (std::count(b.hits.begin(), b.hits.end(), e.getId())) {
+                    continue;
+                }
+                const V d = p - b.last;
+                const float l2 = std::max(1.f, d.x * d.x + d.y * d.y),
+                            k = std::max(0.f, std::min(1.f, ((c - b.last).x * d.x + (c - b.last).y * d.y) / l2));
+                if (len(b.last + d * k - c) > e.hitRadius() + 4) {
+                    continue;
+                }
+                b.hits.push_back(e.getId());
+                fx.splinters(c, b.dir());
+                damageEnemy(e, b.getDamage(), &b.origin);
+                if ((int)b.hits.size() >= b.pierce) {
+                    fx.boltTrail(b.trail, p); // doan cuoi, tu nhip ve truoc toi cho dung
+                    b.setActive(false);
+                    break;
+                }
+                continue;
+            }
+            if (len(p - c) > e.hitRadius()) {
+                continue;
+            }
+            b.setActive(false);
+            const int id = e.getId();
+            if (b.kind == cbullet::ICE) {
+                fx.iceHit(c, b.getSplashRadius());
+                for (auto& q : _enemies) {
+                    if (q.isAlive() &&
+                        (q.getId() == id || len(q.getPosition() - e.getPosition()) <= b.getSplashRadius())) {
+                        q.slow(b.slowK, b.slowT);
+                    }
+                }
+                damageEnemy(e, b.getDamage(), &b.origin);
+            }
+            else if (b.kind == cbullet::SHELL) {
+                fx.explode(c, b.getSplashRadius());
+                damageEnemy(e, b.getDamage(), &b.origin);
+                applySplashDamage(e.getPosition(), b.getSplashRadius(), b.getDamage(), id, false, false);
+            }
+            else {
+                fx.arrowHit(c, b.dir());
+                damageEnemy(e, b.getDamage(), &b.origin);
+            }
             break;
         }
     }
 }
 
-bool cgame::isGameOver() const {
-    return _isGameOver || _levelWon;
+// ===================================================================== ky nang
+bool cgame::castReady(Cast c) const {
+    return c == BELL  ? _am >= 100 && _event != EV_SILENT
+           : c == HUM ? _am >= 60 && _event != EV_SILENT
+                      : c == FIRE && _fireCd <= 0;
 }
 
-void cgame::loadFont() {
-    if (!_gameFont.loadFromFile(FONT_PATH)) {
-        std::cerr << "Loi: Khong the tai font game: " << FONT_PATH << std::endl;
+void cgame::armCast(Cast c) {
+    if (_cast == c) {
+        _cast = NONE;
+        return;
     }
-}
-void cgame::setupUI() {
-    _uiPanel.setSize(sf::Vector2f(230, 148));
-    _uiPanel.setPosition(10, 10);
-    _uiPanel.setFillColor(sf::Color(30, 30, 40, 200));
-    _uiPanel.setOutlineThickness(2.f);
-    _uiPanel.setOutlineColor(sf::Color(60, 60, 80, 255));
-    const int fontSize = 22;
-    const float padding = 15.f;
-    const float iconSize = 24.f;
-    const float yStart = 20.f;
-    const float spacing = 30.f;
-    if (!_heartIcon.loadFromFile("assets/heart_icon.png") || !_coinIcon.loadFromFile("assets/coin_icon.png") || !_waveIcon.loadFromFile("assets/wave_icon.png")) {
-        std::cerr << "Warning: Failed to load UI icons" << std::endl;
+    if (!castReady(c)) {
+        deny(c == FIRE             ? "Mưa Lửa còn " + std::to_string(int(_fireCd) + 1) + " giây"
+             : _event == EV_SILENT ? "Đêm Lặng: không gõ được chuông"
+                                   : "Thiếu " + std::to_string((c == BELL ? 100 : 60) - int(_am)) + " Âm");
+        return;
     }
-    _livesIconSprite.setTexture(_heartIcon);
-    _livesIconSprite.setScale(iconSize / _heartIcon.getSize().x, iconSize / _heartIcon.getSize().y);
-    _livesIconSprite.setPosition(padding + 10, yStart);
-    _livesText.setFont(_gameFont);
-    _livesText.setCharacterSize(fontSize);
-    _livesText.setFillColor(sf::Color::White);
-    _livesText.setPosition(padding + iconSize + 20, yStart - 2);
-    _moneyIconSprite.setTexture(_coinIcon);
-    _moneyIconSprite.setScale(iconSize / _coinIcon.getSize().x, iconSize / _coinIcon.getSize().y);
-    _moneyIconSprite.setPosition(padding + 10, yStart + spacing);
-    _moneyText.setFont(_gameFont);
-    _moneyText.setCharacterSize(fontSize);
-    _moneyText.setFillColor(sf::Color(255, 215, 0));
-    _moneyText.setPosition(padding + iconSize + 20, yStart + spacing - 2);
-    _waveIconSprite.setTexture(_waveIcon);
-    _waveIconSprite.setScale(iconSize / _waveIcon.getSize().x, iconSize / _waveIcon.getSize().y);
-    _waveIconSprite.setPosition(padding + 10, yStart + spacing * 2);
-    _waveText.setFont(_gameFont);
-    _waveText.setCharacterSize(fontSize);
-    _waveText.setFillColor(sf::Color(120, 200, 255));
-    _waveText.setPosition(padding + iconSize + 20, yStart + spacing * 2 - 2);
-    _messageText.setFont(_gameFont);
-    _messageText.setCharacterSize(50);
-    _messageText.setFillColor(sf::Color::Yellow);
-    _timerText.setFont(_gameFont);
-    _timerText.setCharacterSize(28);
-    _timerText.setFillColor(sf::Color::Yellow);
-
-    // How many enemies of the current wave are still coming, shown right under
-    // the wave counter.
-    _waveProgressText.setFont(_gameFont);
-    _waveProgressText.setCharacterSize(16);
-    _waveProgressText.setFillColor(sf::Color(200, 210, 230));
-    _waveProgressText.setPosition(padding + 10, yStart + spacing * 3);
-
-    // A single contextual hint line above the tower bar.
-    _hintText.setFont(_gameFont);
-    _hintText.setCharacterSize(20);
-    _hintText.setFillColor(sf::Color(230, 235, 250));
-
-    _startWaveText.setFont(_gameFont);
-    _startWaveText.setCharacterSize(20);
-    _startWaveText.setFillColor(sf::Color::White);
-
-    _speedLabel.setFont(_gameFont);
-    _speedLabel.setCharacterSize(16);
-    _speedLabel.setFillColor(sf::Color(180, 230, 190));
-
-    _wavePreviewText.setFont(_gameFont);
-    _wavePreviewText.setCharacterSize(17);
-    _wavePreviewText.setFillColor(sf::Color(255, 205, 130));
-
-    _abilityText.setFont(_gameFont);
-    _abilityText.setCharacterSize(14);
-    _abilityText.setFillColor(sf::Color::White);
-    if (!_pauseButtonTexture.loadFromFile("assets/pause_icon.png")) {
-        std::cerr << "Loi: Khong the tai pause_icon.png" << std::endl;
-    }
-    _pauseButtonSprite.setTexture(_pauseButtonTexture);
-    float pauseIconSize = 40.f;
-    _pauseButtonSprite.setScale(pauseIconSize / _pauseButtonTexture.getSize().x, pauseIconSize / _pauseButtonTexture.getSize().y);
-    if (!_ffButtonTexture.loadFromFile("assets/ff_icon.png")) {
-        std::cerr << "Loi: Khong the tai ff_icon.png" << std::endl;
-    }
-    _ffButtonSprite.setTexture(_ffButtonTexture);
-    _ffButtonSprite.setScale(pauseIconSize / _ffButtonTexture.getSize().x, pauseIconSize / _ffButtonTexture.getSize().y);
+    _cast = c;
+    _placing.clear();
+    _selected = nullptr;
 }
 
-void cgame::resetGame() {
-    std::cout << "Reseting game state..." << std::endl;
-    resetGameStats();
-}
-
-void cgame::updateEnemies(sf::Time deltaTime) {
-    if (!_map) return;
-    for (auto& enemy : _enemies) {
-        if (enemy.isActive()) {
-            enemy.update(deltaTime);
-            if (enemy.hasReachedEnd()) {
-                // A boss punching through costs far more than a goblin does.
-                _lives -= enemy.getLivesCost();
-                if (_lives < 0) _lives = 0;
-                SoundManager::playSoundEffect("assets/life_lost.ogg");
-                enemy.setActive(false);
-                if (_lives <= 0) {
-                    _isGameOver = true;
-                    _messageText.setString("GAME OVER!");
-                    SoundManager::playLoseMusic();
-                }
+void cgame::castAt(Cast c, V p) {
+    if (!castReady(c)) {
+        return;
+    }
+    _cast = NONE;
+    if (c == BELL) {
+        _am -= 100;
+        const float r = BELL_R * (1 + progress().val(UP_RADIUS) / 100.f);
+        fx.bell(p, r);
+        SoundManager::playSoundEffect("assets/new/sfx_bell.wav");
+        for (auto& e : _enemies) {
+            if (e.isAlive() && len(e.getPosition() - p) <= r && !e.ring(3)) {
+                say({ e.getPosition().x, e.barY() - 22 }, "miễn", ui::DIM, 32, I_MUTE);
+            }
+        }
+        ++_bellsUsed;
+    }
+    else if (c == HUM) {
+        _am -= 60;
+        fx.hum(p, HUM_R);
+        SoundManager::playSoundEffect("assets/new/sfx_bell.wav", 60);
+        for (auto& t : _towers) {
+            if (len(t->getPosition() - p) <= HUM_R) {
+                t->haste = 6;
+                t->stun = 0;
+                fx.levelUp(t->getPosition());
             }
         }
     }
-}
-
-void cgame::updateTowers(sf::Time deltaTime) {
-    for (auto& tower : _towers) {
-        tower->update(deltaTime, _enemies, _bullets);
+    else {
+        _fireCd = 25.f - progress().val(UP_FIRE);
+        std::uniform_real_distribution<float> a(0, 6.28f), r(0, FIRE_R * .8f);
+        fx.meteor(p, .4f);
+        for (int i = 0; i < 6; ++i) {
+            const float q = a(_rng), w = r(_rng);
+            fx.meteor(p + V(std::cos(q) * w, std::sin(q) * w * .8f), .45f + i * .07f);
+        }
+        _strikes.push_back({ p, .42f });
+        SoundManager::playSoundEffect("assets/new/sfx_boom.wav", 80);
     }
 }
 
-void cgame::updateBullets(sf::Time deltaTime) {
-    for (auto& bullet : _bullets) {
-        if (!bullet.isActive()) continue;
-
-        // Guide the shot onto its target if that target is still alive. Shots
-        // used to fly on a fixed heading and sailed straight past anything
-        // that kept moving, so most damage simply never landed.
-        const int targetId = bullet.getTargetId();
-        if (targetId != -1) {
-            for (const auto& enemy : _enemies) {
-                if (enemy.getId() == targetId) {
-                    if (enemy.isAlive()) bullet.steerTowards(enemy.getPosition(), deltaTime);
-                    break;
+// ===================================================================== cap nhat
+void cgame::updateEnemies(float dt) {
+    for (auto& e : _enemies) {
+        if (!e.isActive()) {
+            continue;
+        }
+        e.update(sf::seconds(dt));
+        if (e.isAlive() && e.getKind() == EnemyType::HEALER && !e.isReversed() && (e.skill += dt) > 1.5f) {
+            e.skill = 0;
+            bool any = false;
+            for (auto& q : _enemies) {
+                if (&q != &e && q.isAlive() && q.getHealth() < q.getMaxHealth() &&
+                    len(q.getPosition() - e.getPosition()) < 120) {
+                    q.heal(q.getMaxHealth() * .04f);
+                    fx.mend(q.bodyCentre());
+                    any = true;
+                }
+            }
+            if (any) {
+                fx.heal(e.bodyCentre(), 120);
+            }
+        }
+        if (e.isAlive() && e.getKind() == EnemyType::GOLEM && (e.skill += dt) > 7) {
+            e.skill = 0;
+            fx.stomp(e.getPosition() + V(0, 60), 170);
+            SoundManager::playSoundEffect("assets/new/sfx_boom.wav", 70);
+            for (auto& t : _towers) {
+                if (len(t->getPosition() - e.getPosition()) < 180) {
+                    t->stun = 2;
                 }
             }
         }
-        bullet.update(deltaTime);
+        if (e.hasReachedEnd()) {
+            const V g(std::max(60.f, std::min(1860.f, e.getPosition().x)), e.getPosition().y);
+            _lives = std::max(0, _lives - e.getLivesCost());
+            _leaks[e.getTypeIndex()]++;
+            // Vien giu nguyen do dam lau hon khoang cach giua hai con lot lien tiep, nen khong nhap nhay.
+            _leakT = fx.calm ? 1.5f : .9f;
+            if (!fx.calm) {
+                flashScreen(C(220, 40, 40, 30));
+            }
+            _heartShake = .6f;
+            fx.leak(g);
+            say(g + V(g.x > 960 ? -90 : 90, 60), "-" + std::to_string(e.getLivesCost()) + " mạng", ui::RED, 48,
+                I_HEART);
+            SoundManager::playSoundEffect("assets/life_lost.ogg");
+            e.setActive(false);
+            if (_lives <= 0) {
+                _isGameOver = true;
+                _levelIsActive = false;
+                SoundManager::playLoseMusic();
+                return;
+            }
+        }
     }
 }
 
 void cgame::cleanupInactiveObjects() {
-    _enemies.erase(std::remove_if(_enemies.begin(), _enemies.end(), [](const cenemy& e) { return e.isReadyForRemoval(); }), _enemies.end());
-    _bullets.erase(std::remove_if(_bullets.begin(), _bullets.end(), [](const cbullet& b) { return !b.isActive(); }), _bullets.end());
-
-    // Drop the panel's reference before the tower it points at is destroyed,
-    // otherwise a sold tower leaves _selectedTower dangling.
-    if (_selectedTower && _selectedTower->isPendingRemoval()) {
-        _selectedTower = nullptr;
-        _isUpgradePanelVisible = false;
+    _enemies.erase(
+        std::remove_if(_enemies.begin(), _enemies.end(), [](const cenemy& e) { return e.isReadyForRemoval(); }),
+        _enemies.end());
+    _bullets.erase(std::remove_if(_bullets.begin(), _bullets.end(), [](const cbullet& b) { return !b.isActive(); }),
+                   _bullets.end());
+    if (_selected && _selected->isPendingRemoval()) {
+        _selected = nullptr;
     }
-    _towers.erase(std::remove_if(_towers.begin(), _towers.end(), [](const std::unique_ptr<cbasictower>& t) { return t->isPendingRemoval(); }), _towers.end());
+    const size_t before = _towers.size();
+    _towers.erase(std::remove_if(_towers.begin(), _towers.end(),
+                                 [](const std::unique_ptr<cbasictower>& t) { return t->isPendingRemoval(); }),
+                  _towers.end());
+    if (_towers.size() != before) {
+        refreshHarmony();
+    }
+    for (auto& s : _pendingSpawns) {
+        addEnemy(s.type, s.hpK, s.at);
+    }
+    _pendingSpawns.clear();
 }
 
-void cgame::updateTowerPlacementPreview(sf::RenderWindow& window) {
-    if (!_selectingTowerToBuild || !_map) return;
-    sf::Vector2i mousePixelPos = sf::Mouse::getPosition(window);
-    sf::Vector2f mouseWorldPos = window.mapPixelToCoords(mousePixelPos);
-    sf::Vector2i gridCoords = _map->getGridCoordinates(mouseWorldPos);
-    cpoint tileCenterPixelPos = _map->getPixelPosition(static_cast<float>(gridCoords.y), static_cast<float>(gridCoords.x), PositionContext::TowerPlacement);
-    _towerPlacementPreview.setPosition(tileCenterPixelPos.toVector2f());
-    bool isOccupied = false;
-    for (const auto& tower : _towers) {
-        if (_map->getGridCoordinates(tower->getPosition()) == gridCoords) {
-            isOccupied = true;
-            break;
-        }
+// Mot khung ve co the dai (keo cua so, dia ngu): cat con 0,1 giay, roi chia thanh buoc <= 1/30 giay de quai khong nhay
+// coc va ten khong xuyen qua dich.
+void cgame::update(sf::Time real) {
+    if (_isPaused || isGameOver() || !_map) {
+        return;
     }
-    if (_map->isBuildable(gridCoords.y, gridCoords.x) && !isOccupied) {
-        _canPlaceTower = true;
-        _towerPlacementPreview.setColor(sf::Color(255, 255, 255, 150));
+    const float rdt = std::max(0.f, std::min(.1f, real.asSeconds()));
+    _time += rdt;
+    for (float* t : { &_leakT, &_denyT, &_goldShake, &_heartShake, &_goldBump, &_sellArm }) {
+        *t = std::max(0.f, *t - rdt);
     }
-    else {
-        _canPlaceTower = false;
-        _towerPlacementPreview.setColor(sf::Color(255, 0, 0, 150));
+    if (fx.coinsArrived()) {
+        _goldBump = .18f;
     }
-}
-
-void cgame::handleInput(const sf::Event& event, sf::RenderWindow& window) {
-    if (_isGameOver || !_map) return;
-
-    if (event.type == sf::Event::KeyPressed) {
-        if (event.key.code == sf::Keyboard::N) {
-            requestNextWave();
-        }
-        else if (event.key.code == sf::Keyboard::Space) {
-            // Same as clicking the speed button.
-            _speedStep = (_speedStep + 1) % 3;
-            _gameSpeedMultiplier = 1.f + _speedStep;
-            _isFastForward = (_speedStep != 0);
-            _ffButtonSprite.setColor(_isFastForward ? sf::Color(100, 255, 100) : sf::Color::White);
-        }
-        else if (event.key.code == sf::Keyboard::R) {
-            if (isAbilityReady()) {
-                _selectingAbilityTarget = !_selectingAbilityTarget;
-                _selectingTowerToBuild = false;
-            }
-        }
-        else if (event.key.code == sf::Keyboard::Escape) {
-            cancelPendingAction();
-        }
-        else {
-            _instructionsDismissed = true;
-        }
+    // Dang chon the su kien: dung gio.
+    if (!_eventChoices.empty()) {
+        fx.update(rdt);
+        return;
     }
-
-    if (event.type == sf::Event::MouseButtonPressed) {
-        if (event.mouseButton.button == sf::Mouse::Left) {
-            sf::Vector2f mouseWorldPos = window.mapPixelToCoords(sf::Mouse::getPosition(window));
-            _instructionsDismissed = true;
-
-            // An armed strike consumes the next click on the battlefield.
-            if (_selectingAbilityTarget) {
-                if (!_towerPanel.getGlobalBounds().contains(mouseWorldPos) &&
-                    !_abilityButton.getGlobalBounds().contains(mouseWorldPos)) {
-                    castAbilityAt(mouseWorldPos);
-                    return;
-                }
-                _selectingAbilityTarget = false;
-            }
-            if (_abilityButton.getGlobalBounds().contains(mouseWorldPos)) {
-                if (isAbilityReady()) {
-                    _selectingAbilityTarget = !_selectingAbilityTarget;
-                    _selectingTowerToBuild = false;
-                    SoundManager::playSoundEffect("assets/menu_click.ogg");
-                }
-                return;
-            }
-
-            if (_pauseButtonSprite.getGlobalBounds().contains(mouseWorldPos)) {
-                setPaused(true); SoundManager::playSoundEffect("assets/menu_click.ogg"); return;
-            }
-            if (_ffButtonSprite.getGlobalBounds().contains(mouseWorldPos)) {
-                _speedStep = (_speedStep + 1) % 3;
-                _gameSpeedMultiplier = 1.f + _speedStep;
-                _isFastForward = (_speedStep != 0);
-                _ffButtonSprite.setColor(_isFastForward ? sf::Color(100, 255, 100) : sf::Color::White);
-                return;
-            }
-            if (!_waveInProgress && _startWaveButton.getGlobalBounds().contains(mouseWorldPos)) {
-                SoundManager::playSoundEffect("assets/menu_click.ogg");
-                requestNextWave();
-                return;
-            }
-            for (const auto& button : _towerSelectionButtons) {
-                if (button.buttonShape.getGlobalBounds().contains(mouseWorldPos) && button.isEnabled) {
-                    selectTowerToBuild(button.towerTypeId);
-                    return; // Thoát sớm để không xử lý các logic click khác
-                }
-            }
-
-            if (_isUpgradePanelVisible) {
-                if (_upgradeButton.getGlobalBounds().contains(mouseWorldPos)) { handleUpgrade(); return; }
-                if (_sellButton.getGlobalBounds().contains(mouseWorldPos)) { handleSell(); return; }
-            }
-
-            if (_selectingTowerToBuild) {
-                sf::Vector2i gridCoords = _map->getGridCoordinates(mouseWorldPos);
-                if (_map->isBuildable(gridCoords.y, gridCoords.x)) {
-                    bool tileIsOccupied = false;
-                    for (const auto& existingTower : _towers) {
-                        if (_map->getGridCoordinates(existingTower->getPosition()) == gridCoords) {
-                            tileIsOccupied = true;
-                            break;
-                        }
-                    }
-                    if (!tileIsOccupied) {
-                        const auto& blueprint = _towerBlueprints.at(_selectedTowerType);
-                        int buildCost = blueprint[0].cost;
-                        if (buildCost > 0 && _money >= buildCost) {
-                            cpoint towerPosition = _map->getPixelPosition(static_cast<float>(gridCoords.y), static_cast<float>(gridCoords.x), PositionContext::TowerPlacement);
-
-                            if (_selectedTowerType == "ArcherTower") {
-                                _towers.push_back(std::make_unique<carchertower>(this, blueprint[0], towerPosition, nextTowerId++));
-                            }
-                            else if (_selectedTowerType == "CannonTower") {
-                                _towers.push_back(std::make_unique<ccannontower>(this, blueprint[0], towerPosition, nextTowerId++));
-                            }
-                            
-                            // Draw order: towers higher up the screen render
-                            // first so the ones in front overlap them.
-                            std::stable_sort(_towers.begin(), _towers.end(),
-                                [](const std::unique_ptr<cbasictower>& a, const std::unique_ptr<cbasictower>& b) {
-                                    return a->getPosition().y < b->getPosition().y;
-                                });
-
-
-                            SoundManager::playSoundEffect("assets/tower_place.ogg");
-                            _money -= buildCost;
-                            std::cout << "Built " << _selectedTowerType << " at tile ("
-                                << gridCoords.y << "," << gridCoords.x << "). Gold left: "
-                                << _money << std::endl;
-                            _selectingTowerToBuild = false;
-                            _selectedTower = nullptr;
-                            _isUpgradePanelVisible = false;
-                            for (auto& button : _towerSelectionButtons) {
-                                button.buttonShape.setOutlineColor(sf::Color(60, 60, 80, 255));
-                            }
-                        }
-                        else {
-                            std::cout << "Khong du tien de xay thap!" << std::endl;
-                            _selectingTowerToBuild = false;
-                        }
-                    }
-                }
-                else {
-                    std::cout << "Khong the dat thap o vi tri nay." << std::endl;
-                }
-            }
-            else {
-                handleTowerSelection(mouseWorldPos);
-            }
-        }
+    _toastT = std::max(0.f, _toastT - rdt);
+    _bannerT = std::max(0.f, _bannerT - rdt);
+    const float dt = rdt * (1 + _speedStep);
+    fx.update(dt);
+    for (auto& f : _floats) {
+        f.t -= rdt;
+        f.p.y -= 42 * rdt;
     }
-}
-void cgame::handleTowerSelection(const sf::Vector2f& mousePos) {
-    bool towerClicked = false;
-    for (auto& tower : _towers) {
-        if (tower->getGlobalBounds().contains(mousePos)) {
-            if (tower->getCurrentState() == cbasictower::State::CONSTRUCTING && tower->getLevel() == 1) {
-                _selectedTower = nullptr;
-                _isUpgradePanelVisible = false;
-                return;
-            }
-            _selectedTower = tower.get();
-            _isUpgradePanelVisible = true;
-            towerClicked = true;
-            break;
-        }
+    _floats.erase(std::remove_if(_floats.begin(), _floats.end(), [](FloatingText& f) { return f.t <= 0; }),
+                  _floats.end());
+    if (!_waveInProgress) {
+        ensurePendingWave();
     }
-    if (!towerClicked) {
-        _selectedTower = nullptr;
-        _isUpgradePanelVisible = false;
+    const int n = std::max(1, int(std::ceil(dt * 30 - .001f)));
+    for (int i = 0; i < n && !isGameOver() && _eventChoices.empty(); ++i) {
+        step(dt / n);
     }
 }
 
-// ESC first backs out of whatever the player is in the middle of. Only when
-// there is nothing to back out of does the caller open the pause menu.
-bool cgame::cancelPendingAction() {
-    const bool hadSomethingToCancel = _selectingTowerToBuild || _isUpgradePanelVisible ||
-        _selectingAbilityTarget;
-
-    _selectingAbilityTarget = false;
-    _selectingTowerToBuild = false;
-    _selectedTower = nullptr;
-    _isUpgradePanelVisible = false;
-    for (auto& button : _towerSelectionButtons) {
-        button.buttonShape.setOutlineColor(sf::Color(60, 60, 80, 255));
-    }
-    if (!_instructionsDismissed) {
-        _instructionsDismissed = true;
-        return true;
-    }
-    return hadSomethingToCancel;
-}
-
-void cgame::handleUpgrade() {
-    if (_selectedTower && _selectedTower->canUpgrade() && !_selectedTower->isBusy()) {
-        int upgradeCost = _selectedTower->getUpgradeCost();
-        if (upgradeCost > 0 && _money >= upgradeCost) {
-            _money -= upgradeCost;
-            _selectedTower->upgrade();
-            SoundManager::playSoundEffect("assets/tower_upgrade.ogg");
-        }
-        else if (upgradeCost <= 0) {
-            std::cerr << "Loi: Chi phi nang cap khong hop le (" << upgradeCost << ")" << std::endl;
-        }
-        else {
-            std::cout << "Khong du tien de nang cap!" << std::endl;
+// Giong To: set danh mot con quai ngau nhien, bo qua giap.
+void cgame::stormStrike() {
+    std::vector<cenemy*> v;
+    for (auto& e : _enemies) {
+        if (e.isAlive()) {
+            v.push_back(&e);
         }
     }
+    if (v.empty()) {
+        return;
+    }
+    cenemy& e = *v[_rng() % v.size()];
+    const V p = e.bodyCentre();
+    fx.zap(p + V(60, -700), p, true);
+    fx.zapHit(p);
+    flashScreen(C(200, 220, 255, 70));
+    damageEnemy(e, int(80 * hpScale(_currentWave)), nullptr, true);
 }
 
-void cgame::handleSell() {
-    if (!_selectedTower || _selectedTower->isBusy()) return;
-    int sellValue = _selectedTower->getSellValue();
-    _money += sellValue;
-    _selectedTower->sell();
-    SoundManager::playSoundEffect("assets/tower_sell.ogg");
-    _selectedTower = nullptr;
-    _isUpgradePanelVisible = false;
-}
-
-void cgame::updateInterMission(sf::Time deltaTime) {
-    if (_intermissionTimer > sf::Time::Zero) {
-        _intermissionTimer -= deltaTime;
-        std::stringstream ss;
-        ss << "Next wave in " << static_cast<int>(_intermissionTimer.asSeconds()) + 1 << "s";
-        _timerText.setString(ss.str());
+// Het quai trong dot: thuong vang, roi thang man hoac vao luc nghi.
+void cgame::finishWave() {
+    _bullets.clear();
+    _waveInProgress = false;
+    const int bonus = 30 + _currentWave * 12 + (_event == EV_SILENT ? 80 : 0);
+    _money += bonus;
+    say({ 960, 330 }, "Sạch đợt " + std::to_string(_currentWave) + "! +" + std::to_string(bonus) + " vàng", ui::YELLOW,
+        56);
+    for (int i = 0; i < 5; ++i) {
+        fx.coin({ 860 + i * 50.f, 340 });
     }
-    else {
-        _inIntermission = false;
-        _timerText.setString("");
-        if (!_levelWon) startNextWave();
+    _event = EV_NONE;
+    for (auto& t : _towers) {
+        t->rangeK = 1;
     }
-}
-
-// Keeps every HUD string in one place so the numbers cannot drift apart.
-void cgame::updateHudText() {
-    std::stringstream ssLives, ssMoney, ssWave;
-    ssLives << _lives << " / " << _maxLives;
-    ssMoney << _money;
-    if (_currentWave > 0) ssWave << "Wave " << _currentWave << " / " << _totalWaves;
-    else ssWave << "Wave - / " << _totalWaves;
-    _livesText.setString(ssLives.str());
-    _moneyText.setString(ssMoney.str());
-    _waveText.setString(ssWave.str());
-
-    // Lives turn red once the run is in danger.
-    const float livesRatio = (_maxLives > 0) ? static_cast<float>(_lives) / _maxLives : 0.f;
-    if (livesRatio > 0.5f) _livesText.setFillColor(sf::Color::White);
-    else if (livesRatio > 0.25f) _livesText.setFillColor(sf::Color(255, 190, 80));
-    else _livesText.setFillColor(sf::Color(255, 90, 90));
-
-    // How much of the current wave is still standing.
-    if (_waveInProgress) {
-        int aliveOrPending = (_enemiesPerWave - _enemiesSpawnedThisWave);
-        for (const auto& enemy : _enemies) {
-            if (enemy.isAlive()) aliveOrPending++;
-        }
-        _waveProgressText.setString("Enemies left: " + std::to_string(aliveOrPending));
-    }
-    else {
-        _waveProgressText.setString("");
-    }
-
-    // One short hint line, matched to what the player can usefully do now.
-    if (_waveInProgress) {
-        _hintText.setString("");
-    }
-    else if (_inIntermission) {
-        const int bonus = static_cast<int>(_intermissionTimer.asSeconds()) * 4;
-        _hintText.setString("Press N to call the wave early  (+" + std::to_string(bonus) + " gold)");
-    }
-    else {
-        _hintText.setString("Build your towers, then press N to start wave " +
-            std::to_string(_currentWave + 1));
-    }
-
-    // Preview of what is coming, so towers can be chosen against the actual
-    // wave rather than guessed at.
-    if (!_waveInProgress && !_pendingWaveQueue.empty()) {
-        _wavePreviewText.setString("Next wave " + std::to_string(_pendingWaveNumber) +
-            ":   " + describeWave(_pendingWaveQueue));
-    }
-    else {
-        _wavePreviewText.setString("");
-    }
-}
-
-void cgame::update(sf::Time deltaTime) {
-    sf::Time modifiedDeltaTime = deltaTime * _gameSpeedMultiplier;
-    if (_levelIsActive && !_isGameOver && !_levelWon) {
-        _levelTime += modifiedDeltaTime;
-    }
-    if (_levelWon) {
-        _messageText.setString("VICTORY!");
-        _timerText.setString("");
+    if (_currentWave >= totalWavesForCurrentMap()) {
+        _levelWon = true;
         _levelIsActive = false;
         return;
     }
-    if (_isPaused || _isGameOver) {
-        if (_isGameOver) _levelIsActive = false;
-        return;
-    }
-    updateTowerSelectionPanel();
-    updateEffects(modifiedDeltaTime);
-    if (!_waveInProgress) ensurePendingWave();
+    _inIntermission = true;
+    _intermissionTimer = sf::seconds(12);
+    offerEvent();
+}
 
+void cgame::step(float dt) {
+    const sf::Time sdt = sf::seconds(dt);
+    if (_levelIsActive) {
+        _levelTime += sdt;
+    }
+    _fireCd = std::max(0.f, _fireCd - dt);
+    for (auto& s : _strikes) {
+        if ((s.t -= dt) <= 0) {
+            applySplashDamage(s.p, FIRE_R, fireDamage(), -1, true, true);
+        }
+    }
+    _strikes.erase(std::remove_if(_strikes.begin(), _strikes.end(), [](Strike& s) { return s.t <= 0; }),
+                   _strikes.end());
     if (_inIntermission) {
-        updateInterMission(modifiedDeltaTime);
+        _intermissionTimer -= sdt;
+        if (_intermissionTimer <= sf::Time::Zero) {
+            _inIntermission = false;
+            startNextWave();
+        }
     }
     else if (_waveInProgress) {
-        _timeSinceLastSpawn += modifiedDeltaTime;
+        if (_event != EV_STORM) {
+            gainAm(dt);
+        }
+        if (_event == EV_STORM && (_bolt += dt) > 3) {
+            _bolt = 0;
+            stormStrike();
+        }
+        _timeSinceLastSpawn += sdt;
         if (_timeSinceLastSpawn >= _spawnInterval && _enemiesSpawnedThisWave < _enemiesPerWave) {
             spawnEnemy();
             _timeSinceLastSpawn = sf::Time::Zero;
         }
-        if (_enemiesSpawnedThisWave >= _enemiesPerWave && _enemies.empty()) {
-            _bullets.clear();
-            _waveInProgress = false;
-            awardWaveClearBonus();
-            if (_currentWave >= totalWavesForCurrentMap()) {
-                _levelWon = true;
-            }
-            else {
-                // The build phase between waves is now fully interactive, so
-                // the timer is a convenience rather than a lock-out.
-                _inIntermission = true;
-                _intermissionTimer = _intermissionTime;
+        if (_enemiesSpawnedThisWave >= _enemiesPerWave && _enemies.empty() && _pendingSpawns.empty()) {
+            finishWave();
+            if (_levelWon) {
+                return;
             }
         }
     }
-
-    // Everything below keeps running through the intermission so towers finish
-    // their build and upgrade animations instead of freezing between waves.
-    updateEnemies(modifiedDeltaTime);
-    if (_isGameOver) return;
-    updateTowers(modifiedDeltaTime);
-    updateBullets(modifiedDeltaTime);
+    updateEnemies(dt);
+    if (_isGameOver) {
+        return;
+    }
+    for (auto& t : _towers) {
+        t->update(sdt, _enemies, _bullets);
+    }
+    updateBullets(sdt);
     handleCollisions();
     cleanupInactiveObjects();
-    updateUpgradePanel();
-    updateHudText();
+}
 
-    if (!_inIntermission) {
-        _messageText.setString("");
+// ===================================================================== thao tac
+bool cgame::canBuildAt(sf::Vector2i c) const {
+    static const sf::FloatRect HUD[] = { { 16, 16, 428, 136 },
+                                         { 444, 16, 1284, 150 },
+                                         { 16, 890, 356, 174 },
+                                         { 662, 908, 596, 156 },
+                                         { 1572, 960, 332, 104 } };
+    for (auto& h : HUD) {
+        if (h.contains(c.x * 60 + 30.f, c.y * 60 + 30.f)) {
+            return false; // o nam duoi HUD thi khong nhin thay tru, khong bam duoc
+        }
+    }
+    if (!_map || !_map->isBuildable(c.y, c.x)) {
+        return false;
+    }
+    for (auto& t : _towers) {
+        if (_map->getGridCoordinates(t->getPosition()) == c) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void cgame::selectTowerToBuild(const std::string& t) {
+    if (_placing == t) {
+        _placing.clear();
+        return;
+    }
+    const int c = towerCost(t);
+    if (_money < c) {
+        lackGold(c);
+        return;
+    }
+    _placing = t;
+    _cast = NONE;
+    _selected = nullptr;
+}
+
+bool cgame::tryBuild(const std::string& type, sf::Vector2i c) {
+    const int cost = towerCost(type);
+    if (_money < cost || !canBuildAt(c)) {
+        return false;
+    }
+    const cpoint p = _map->getPixelPosition((float)c.y, (float)c.x, PositionContext::TowerPlacement);
+    _towers.push_back(makeTower(this, type, _towerBlueprints.at(type)[0], p, nextTowerId++));
+    _towers.back()->restoreInvestment(cost);
+    if (_event == EV_FOG && _waveInProgress) {
+        _towers.back()->rangeK = .85f;
+    }
+    _money -= cost;
+    fx.build(p.toVector2f());
+    refreshHarmony();
+    SoundManager::playSoundEffect("assets/tower_place.ogg");
+    return true;
+}
+
+void cgame::upgradeSelected() {
+    if (!_selected || !_selected->canUpgrade() || _selected->isBusy()) {
+        return;
+    }
+    const int c = _selected->getUpgradeCost();
+    if (_money < c) {
+        lackGold(c);
+        return;
+    }
+    _money -= c;
+    _selected->upgrade();
+    fx.levelUp(_selected->getPosition());
+    SoundManager::playSoundEffect("assets/tower_upgrade.ogg");
+}
+
+// Bam lan dau chi hoi "Chắc chưa?", bam lan hai trong 2,5 giay moi ban.
+void cgame::sellSelected() {
+    if (!_selected || _selected->isBusy()) {
+        return;
+    }
+    if (_sellArm <= 0) {
+        _sellArm = 2.5f;
+        return;
+    }
+    _sellArm = 0;
+    const int v = _selected->getSellValue();
+    _money += v;
+    say(_selected->getPosition(), "+" + std::to_string(v), ui::YELLOW, 40, I_COIN);
+    fx.build(_selected->getPosition());
+    fx.coin(_selected->getPosition());
+    _selected->sell();
+    _selected = nullptr;
+    refreshHarmony();
+    SoundManager::playSoundEffect("assets/tower_sell.ogg");
+}
+
+void cgame::cycleSpeed() {
+    _speedStep = (_speedStep + 1) % 3;
+}
+
+bool cgame::cancelPendingAction() {
+    if (!_eventChoices.empty()) {
+        chooseEvent(-1);
+        return true;
+    }
+    const bool had = _cast != NONE || !_placing.empty() || _selected || !_instructionsDismissed;
+    _cast = NONE;
+    _placing.clear();
+    _selected = nullptr;
+    _instructionsDismissed = true;
+    return had;
+}
+
+void cgame::handleInput(const sf::Event& ev, sf::RenderWindow& window) {
+    if (isGameOver() || !_map) {
+        return;
+    }
+    if (ev.type == sf::Event::MouseMoved) {
+        _in.m = window.mapPixelToCoords({ ev.mouseMove.x, ev.mouseMove.y });
+    }
+    if (ev.type == sf::Event::KeyPressed) {
+        handleKey(ev.key.code);
+        return;
+    }
+    if (ev.type != sf::Event::MouseButtonPressed) {
+        return;
+    }
+    _in.m = window.mapPixelToCoords({ ev.mouseButton.x, ev.mouseButton.y });
+    if (ev.mouseButton.button == sf::Mouse::Right) {
+        cancelPendingAction();
+    }
+    else if (ev.mouseButton.button == sf::Mouse::Left) {
+        handleClick();
     }
 }
 
-// Shows every tile the selected tower can go on. The README always promised
-// green build tiles, but nothing ever drew them, so players had to hunt for a
-// legal spot by sweeping the mouse across the map.
-void cgame::renderBuildableTiles(sf::RenderWindow& window) {
-    if (!_selectingTowerToBuild || !_map) return;
+void cgame::handleKey(sf::Keyboard::Key k) {
+    if (k == sf::Keyboard::Escape) {
+        cancelPendingAction();
+        return;
+    }
+    if (!_eventChoices.empty()) {
+        if (k == sf::Keyboard::Num1 || k == sf::Keyboard::Num2) {
+            chooseEvent(k - sf::Keyboard::Num1);
+        }
+        return;
+    }
+    if (k == sf::Keyboard::N) {
+        requestNextWave();
+    }
+    else if (k == sf::Keyboard::Space) {
+        cycleSpeed();
+    }
+    else if (k == sf::Keyboard::Q) {
+        armCast(BELL);
+    }
+    else if (k == sf::Keyboard::W) {
+        armCast(HUM);
+    }
+    else if (k == sf::Keyboard::R) {
+        armCast(FIRE);
+    }
+    else if (k >= sf::Keyboard::Num1 && k <= sf::Keyboard::Num5) {
+        selectTowerToBuild(towerOrder()[k - sf::Keyboard::Num1]);
+    }
+    else if (k == sf::Keyboard::U) {
+        upgradeSelected();
+    }
+    else if (k == sf::Keyboard::X) {
+        sellSelected();
+    }
+    else {
+        _instructionsDismissed = true;
+    }
+}
 
-    const float tile = static_cast<float>(CURRENT_TILE_SIZE);
-    sf::RectangleShape marker(sf::Vector2f(tile - 6.f, tile - 6.f));
-    marker.setFillColor(sf::Color(80, 230, 110, 55));
-    marker.setOutlineThickness(1.f);
-    marker.setOutlineColor(sf::Color(120, 255, 150, 110));
+// Bam trai tai _in.m. Click roi vao HUD chi duoc ghi nho (_in.click), HUD xu ly o lan ve ke tiep.
+void cgame::handleClick() {
+    if (!_eventChoices.empty()) {
+        _in.click = true;
+        return;
+    }
+    if (!_instructionsDismissed) {
+        _instructionsDismissed = true;
+        return;
+    }
+    for (auto& r : _hud) {
+        if (r.contains(_in.m)) {
+            _in.click = true;
+            return;
+        }
+    }
+    const sf::Vector2i cell = _map->getGridCoordinates(_in.m);
+    if (_cast != NONE) {
+        castAt(_cast, _in.m);
+        return;
+    }
+    if (!_placing.empty()) {
+        if (!tryBuild(_placing, cell)) {
+            const int c = towerCost(_placing);
+            if (_money < c) {
+                lackGold(c);
+            }
+            else {
+                fx.cross(_in.m);
+                bool own = false;
+                for (auto& t : _towers) {
+                    own |= _map->getGridCoordinates(t->getPosition()) == cell;
+                }
+                deny(own ? "Ô này đã có trụ" : "Không xây được ở đây");
+            }
+        }
+        else if (!sf::Keyboard::isKeyPressed(sf::Keyboard::LShift) || _money < towerCost(_placing)) {
+            _placing.clear();
+        }
+        return;
+    }
+    _selected = nullptr;
+    _sellArm = 0;
+    for (auto& t : _towers) {
+        if (_map->getGridCoordinates(t->getPosition()) == cell ||
+            _map->getGridCoordinates(t->getPosition() - V(0, 60)) == cell) {
+            _selected = t.get();
+            if (_map->getGridCoordinates(t->getPosition()) == cell) {
+                break;
+            }
+        }
+    }
+}
 
-    for (int r = 0; r < _map->getMapHeightTiles(); ++r) {
-        for (int c = 0; c < _map->getMapWidthTiles(); ++c) {
-            if (!_map->isBuildable(r, c)) continue;
+// ===================================================================== ve the gioi
+// Mui ten chu V, co vien toi de doc duoc tren da sang lan da toi.
+void cgame::chevron(sf::RenderTarget& t, V p, V d, float s, C c) {
+    const V n(-d.y, d.x);
+    static sf::VertexArray va(sf::Quads);
+    va.clear();
+    const float w[2] = { s * .62f, s * .36f };
+    const C k[2] = { C(12, 15, 42, c.a), c };
+    for (int q = 0; q < 2; ++q) {
+        for (float sd : { -1.f, 1.f }) {
+            const V tip = p + d * (s * .5f), wing = p - d * (s * .3f) + n * (sd * s * .82f), u = d * (w[q] * .5f),
+                    ex = q ? V() : (n * sd - d * .5f) * 3.f;
+            va.append({ tip + u + (q ? V() : d * 3.f), k[q] });
+            va.append({ wing + u + ex, k[q] });
+            va.append({ wing - u + ex, k[q] });
+            va.append({ tip - u - (q ? V() : d * 3.f), k[q] });
+        }
+    }
+    t.draw(va);
+}
 
-            bool occupied = false;
-            for (const auto& tower : _towers) {
-                if (_map->getGridCoordinates(tower->getPosition()) == sf::Vector2i(c, r)) {
-                    occupied = true;
-                    break;
+void cgame::renderPath(sf::RenderTarget& t) {
+    const auto& path = _map->getEnemyPath();
+    const bool place = !_placing.empty();
+    if (path.size() < 2 || (!place && _waveInProgress)) {
+        return;
+    }
+    V tower;
+    float R = 0;
+    bool ok = false;
+    if (place) {
+        const sf::Vector2i c = _map->getGridCoordinates(_in.m);
+        tower = _map->getPixelPosition((float)c.y, (float)c.x, PositionContext::TowerPlacement).toVector2f();
+        R = _towerBlueprints.at(_placing)[0].range;
+        ok = canBuildAt(c);
+    }
+    const float gap = place ? 48.f : 96.f;
+    float at = place ? 24 : std::fmod(_time * 80, gap), done = 0;
+    for (size_t i = 1; i < path.size(); ++i) {
+        const V a = path[i - 1].toVector2f(), b = path[i].toVector2f();
+        const float l = len(b - a);
+        if (l < 1) {
+            continue;
+        }
+        const V d = (b - a) / l;
+        for (; at < done + l; at += gap) {
+            const V p = a + d * (at - done);
+            C c(255, 240, 205, 215);
+            float s = 24;
+            if (place) {
+                const V q = tower - p;
+                const float k = len(q);
+                if (!ok || k > R || k < 1) {
+                    c = C(200, 206, 226, 90);
+                    s = 16;
+                }
+                else {
+                    const float dot = (q.x * d.x + q.y * d.y) / k;
+                    s = 26;
+                    c = dot < -.45f ? C(255, 205, 70) : dot > .45f ? C(120, 170, 240) : C(241, 246, 240, 220);
                 }
             }
-            if (occupied) continue;
-
-            marker.setPosition(c * tile + 3.f, r * tile + 3.f);
-            window.draw(marker);
+            chevron(t, p, d, s, c);
         }
+        done += l;
+    }
+}
+
+void cgame::renderWorld() {
+    if (!_rtReady) {
+        _rtReady = _world.create(1920, 1080) && _light.create(960, 540);
+        _light.setSmooth(true);
+    }
+    sf::RenderTarget& t = _world;
+    // Nen khong doi trong tran: ve mot lan.
+    if (!_groundReady) {
+        _groundReady = _ground.create(1920, 1080);
+        _ground.clear();
+        _map->render(_ground);
+        _ground.display();
+    }
+    t.draw(sf::Sprite(_ground.getTexture()), sf::BlendNone);
+    fx.ground(t);
+    if (_placing.empty()) {
+        renderPath(t);
+    }
+    // Dang dat tru: to sang cac o xay duoc.
+    else {
+        static sf::VertexArray va(sf::Quads);
+        va.clear();
+        auto box = [&](float x, float y, float w, float h, C k) {
+            for (const V& p : { V(x, y), V(x + w, y), V(x + w, y + h), V(x, y + h) }) {
+                va.append({ p, k });
+            }
+        };
+        const C k(170, 255, 170, 210), edge(12, 15, 42, 150); // vien toi de goc sang doc duoc tren dat vang va tuyet
+        for (int r = 0; r < 18; ++r) {
+            for (int c = 0; c < 32; ++c) {
+                if (canBuildAt({ c, r })) {
+                    const float x = c * 60.f + 5, y = r * 60.f + 5;
+                    box(x + 4, y + 4, 42, 42, C(120, 230, 130, 44));
+                    for (int q = 0; q < 4; ++q) {
+                        const float X = x + (q % 2) * 38, Y = y + (q / 2) * 38, h = q / 2 ? Y + 8 : Y,
+                                    v = q % 2 ? X + 8 : X;
+                        box(X - 2, h - 2, 16, 8, edge);
+                        box(v - 2, Y - 2, 8, 16, edge);
+                        box(X, h, 12, 4, k);
+                        box(v, Y, 4, 12, k);
+                    }
+                }
+            }
+        }
+        t.draw(va);
+    }
+
+    // Quai va tru ve chung mot danh sach, xep theo do sau (y cua chan).
+    struct D {
+        float y;
+        cenemy* e;
+        cbasictower* t;
+    };
+
+    std::vector<D> v;
+    for (auto& e : _enemies) {
+        v.push_back({ e.getRenderDepth() + (e.isFlying() ? 40.f : 0), &e, nullptr });
+    }
+    for (auto& q : _towers) {
+        v.push_back({ q->getPosition().y + 8, nullptr, q.get() });
+    }
+    std::stable_sort(v.begin(), v.end(), [](const D& a, const D& b) { return a.y < b.y; });
+    for (auto& d : v) {
+        d.e ? d.e->render(t) : d.t->render(t);
+    }
+    for (auto& b : _bullets) {
+        b.render(t);
+    }
+    fx.draw(t);
+    renderLight();
+    renderFog();
+    fx.glow(t);
+    renderOverlay(t);
+    _world.display();
+}
+
+// Lop sang: tong moi nguon sang ve o nua do phan giai roi nhan len the gioi.
+void cgame::renderLight() {
+    C amb = _map->ambient;
+    bool on = _map->night;
+    auto mul = [&](int r, int g, int b) {
+        amb = C(amb.r * r / 255, amb.g * g / 255, amb.b * b / 255);
+        on = true;
+    };
+    if (_event == EV_RED) {
+        mul(255, 140, 140);
+    }
+    else if (_event == EV_STORM) {
+        mul(150, 165, 200);
+    }
+    else if (_event == EV_SILENT) {
+        mul(150, 150, 210);
+    }
+    else if (_event == EV_FOG) {
+        mul(225, 230, 235);
+    }
+    if (on) {
+        std::vector<Fx::Light> L;
+        for (auto& l : _map->lights) {
+            const float f = .92f + .08f * std::sin(_time * 5 + l.p.x) * std::sin(_time * 3.1f + l.p.y);
+            L.push_back({ l.p, l.r * f, l.c });
+        }
+        for (auto& e : _enemies) {
+            if (e.isAlive()) {
+                const int k = e.getTypeIndex();
+                if (k == 10) {
+                    L.push_back({ e.bodyCentre() - V(0, 26), 95, C(255, 170, 90, 190) });
+                }
+                else if (k == 11) {
+                    L.push_back({ e.bodyCentre(), 120, C(170, 235, 90, 190) });
+                }
+                else {
+                    L.push_back({ e.bodyCentre(), e.hitRadius() * 3.4f, C(178, 176, 182, 190) });
+                }
+            }
+        }
+        for (auto& q : _towers) {
+            const auto id = q->getTypeId();
+            L.push_back({ q->muzzle(), 110.f + q->getLevel() * 12,
+                          q->haste > 0         ? C(150, 255, 190, 230)
+                          : id == "IceTower"   ? C(110, 190, 255, 200)
+                          : id == "TeslaTower" ? C(140, 160, 255, 190)
+                                               : C(255, 190, 120, 160) });
+        }
+        for (auto& b : _bullets) {
+            if (b.kind != cbullet::ARROW) {
+                L.push_back(
+                    { b.getPosition(), 70, b.kind == cbullet::ICE ? C(130, 210, 255, 200) : C(255, 170, 90, 200) });
+            }
+        }
+        fx.addLights(L);
+        sf::View vw(sf::FloatRect(0, 0, 1920, 1080));
+        _light.setView(vw);
+        _light.clear(amb);
+        for (auto& l : L) {
+            Fx::drawLight(_light, l.p, l.r, l.c, sf::BlendAdd);
+        }
+        _light.display();
+        sf::Sprite s(_light.getTexture());
+        s.setScale(2, 2);
+        _world.draw(s, sf::BlendMultiply);
+        for (auto& l : _map->lights) {
+            if (l.r > 100) {
+                Fx::drawLight(_world, l.p, l.r * .32f, C(l.c.r, l.c.g, l.c.b, 70), sf::BlendAdd);
+            }
+        }
+    }
+}
+
+// Suong: nhieu lien mach troi hai lop.
+void cgame::renderFog() {
+    const C fog = _event == EV_FOG ? C(200, 214, 226, 105) : _map->fog;
+    if (!fog.a) {
+        return;
+    }
+    static sf::Texture ft;
+    static bool ok = [] {
+        sf::Image im;
+        im.create(128, 128);
+        for (int y = 0; y < 128; ++y) {
+            for (int x = 0; x < 128; ++x) {
+                const float X = x * 6.28318f / 128, Y = y * 6.28318f / 128;
+                float v = .5f + .22f * std::sin(X + 2 * std::sin(Y)) + .16f * std::sin(2 * Y + 1.7f * std::sin(X * 2)) +
+                          .12f * std::sin(3 * X - 2 * Y);
+                v = std::floor(std::max(0.f, std::min(1.f, v)) * 7) / 7;
+                im.setPixel(x, y, C(255, 255, 255, sf::Uint8(255 * v * v)));
+            }
+        }
+        bool r = ft.loadFromImage(im);
+        ft.setRepeated(true);
+        return r;
+    }();
+    (void)ok;
+    for (int i = 0; i < 2; ++i) {
+        sf::Sprite s(
+            ft, sf::IntRect(int(_time * (9 + i * 7)) + i * 50, i * 37 + int(_time * 2), 200 - i * 40, 114 - i * 20));
+        s.setScale(1920.f / (200 - i * 40), 1080.f / (114 - i * 20));
+        s.setColor(C(fog.r, fog.g, fog.b, fog.a));
+        _world.draw(s);
+    }
+}
+
+// Vong net dut xoay cham: tam ban tru, vung ky nang.
+void cgame::dashedCircle(sf::RenderTarget& t, V c, float r, C col) {
+    sf::CircleShape f(r, 60);
+    f.setOrigin(r, r);
+    f.setPosition(c);
+    f.setFillColor(C(col.r, col.g, col.b, 26));
+    t.draw(f);
+    const int n = std::max(16, int(r * .42f));
+    for (int i = 0; i < n; ++i) {
+        if (i % 2) {
+            const float a = 6.28318f * i / n + _time * .25f;
+            ui::rect(t,
+                     { std::round((c.x + std::cos(a) * r) / 2) * 2 - 3, std::round((c.y + std::sin(a) * r) / 2) * 2 - 3,
+                       6, 6 },
+                     col);
+        }
+    }
+}
+
+// Soi noi toi cac tru dang hoa am; tra ve so loai tru noi duoc.
+int cgame::harmonyLinks(sf::RenderTarget& t, V p, const std::string& type) {
+    std::vector<const cbasictower*> L;
+    const int n = harmony(p, type, &L);
+    for (auto* q : L) {
+        const V a = p + V(0, -16), d = q->getPosition() + V(0, -16) - a;
+        const float l = std::max(1.f, len(d));
+        for (float s = std::fmod(_time * 40, 18.f); s < l; s += 18) {
+            ui::rect(t, { std::round(a.x + d.x * s / l) - 3, std::round(a.y + d.y * s / l) - 3, 6, 6 },
+                     C(150, 240, 200, 220));
+        }
+    }
+    return n;
+}
+
+// Thanh mau, dau hieu tren dau quai va tru.
+void cgame::overlayMarks(sf::RenderTarget& t) {
+    for (auto& e : _enemies) {
+        e.renderHealthBar(t);
+    }
+    for (auto& e : _enemies) {
+        if (e.isAlive()) {
+            const V p = e.bodyCentre() + V(0, -52);
+            if (e.isReversed()) {
+                if (e.reversedFor() < .5f) {
+                    ui::icon(t, I_BELL, p.x + 40, p.y + 34 - e.reversedFor() * 20, 1,
+                             C(255, 255, 255, sf::Uint8(255 * std::min(1.f, 3 - e.reversedFor() * 6))));
+                }
+            }
+            else if (_cast == BELL &&
+                     len(e.getPosition() - _in.m) <= BELL_R * (1 + progress().val(UP_RADIUS) / 100.f)) {
+                ui::icon(t, e.getTypeIndex() == 12 ? I_MUTE : I_ARROW, p.x, p.y - 4, 1);
+            }
+        }
+    }
+    for (auto& q : _towers) {
+        if (q->stun > 0) {
+            ui::icon(t, I_ROOT, q->getPosition().x, q->getPosition().y - 4, 1.5f);
+        }
+        else if (q->haste > 0) {
+            ui::icon(t, I_FF, q->getPosition().x, q->getPosition().y - 84 + std::sin(_time * 6) * 4, 1.5f,
+                     C(170, 255, 190));
+        }
+    }
+    for (auto& q : _towers) {
+        if (q->aim != cbasictower::FIRST && q.get() != _selected) {
+            static const char* A[] = { "", "Cuối", "Khỏe", "Gần" };
+            const V p = q->getPosition();
+            ui::rect(t, { p.x - 28, p.y + 12, 56, 28 }, ui::INK);
+            ui::text(t, A[q->aim], p.x, p.y + 25, 24, ui::YELLOW, ui::M, false);
+        }
+    }
+}
+
+// Mui ten do o cong khi quai toi gan.
+void cgame::overlayGate(sf::RenderTarget& t) {
+    if (gateDanger() <= 0) {
+        return;
+    }
+    const V g = _map->getEnemyPath().back().toVector2f();
+    const float x = std::min(1852.f, g.x), y = std::max(150.f, g.y - 92) + std::sin(_time * 12) * 8;
+    ui::rect(t, { x - 13, y - 34, 26, 26 }, ui::INK);
+    ui::rect(t, { x - 8, y - 30, 16, 24 }, ui::RED);
+    sf::CircleShape a(34, 3);
+    a.setOrigin(34, 34);
+    a.setRotation(180);
+    a.setPosition(x, y);
+    a.setFillColor(ui::INK);
+    t.draw(a);
+    a.setRadius(24);
+    a.setOrigin(24, 24);
+    a.setFillColor(ui::RED);
+    t.draw(a);
+}
+
+// Tru dang re theo chuot: tam ban, bong tru, muc hoa am.
+void cgame::overlayPlacing(sf::RenderTarget& t) {
+    const sf::Vector2i c = _map->getGridCoordinates(_in.m);
+    const V p = _map->getPixelPosition((float)c.y, (float)c.x, PositionContext::TowerPlacement).toVector2f();
+    const bool ok = canBuildAt(c);
+    const auto& d = _towerBlueprints.at(_placing)[0];
+    dashedCircle(t, p, d.range, ok ? ui::GREEN : ui::RED);
+    const int hn = ok ? harmonyLinks(t, p, _placing) : 0;
+    sf::Sprite s(getTexture(d.idle_texturePath), { 0, 0, d.frameSize.x, d.frameSize.y });
+    s.setOrigin(d.frameSize.x / 2.f, float(d.frameSize.y - d.frameOffsetY));
+    s.setPosition(p);
+    s.setColor(ok ? C(255, 255, 255, 200) : C(255, 110, 110, 170));
+    t.draw(s);
+    if (_placing == "BallistaTower") {
+        ui::sprite(t, "assets/new/bow1.png", { 0, 0, 72, 72 }, p.x + 6, p.y - 18, 1, s.getColor());
+    }
+    if (!ok) {
+        sf::RectangleShape b({ 54, 8 });
+        b.setOrigin(27, 4);
+        b.setFillColor(ui::RED);
+        b.setPosition(p);
+        for (float a : { 45.f, -45.f }) {
+            b.setRotation(a);
+            t.draw(b);
+        }
+    }
+    if (hn) {
+        const std::string s = "Hòa âm +" + std::to_string(int(hn * HARM_K * 100 + .5f)) + "%";
+        const float w = ui::width(s, 32);
+        const float x = std::max(w / 2 + 20, std::min(1900 - w / 2, p.x)), y = p.y > 160 ? p.y - 128 : p.y + 60;
+        ui::rect(t, { x - w / 2 - 12, y - 20, w + 24, 40 }, C(12, 15, 42, 225));
+        ui::text(t, s, x, y - 1, 32, C(150, 240, 200), ui::M);
+    }
+}
+
+// Vung ky nang dang nham va so muc tieu se trung.
+void cgame::overlayCast(sf::RenderTarget& t) {
+    const float r = _cast == BELL ? BELL_R * (1 + progress().val(UP_RADIUS) / 100.f) : _cast == HUM ? HUM_R : FIRE_R;
+    const C c = _cast == BELL ? ui::YELLOW : _cast == HUM ? C(140, 240, 180) : C(255, 160, 90);
+    dashedCircle(t, _in.m, r, c);
+    int n = 0;
+    if (_cast == HUM) {
+        for (auto& q : _towers) {
+            n += len(q->getPosition() - _in.m) <= r;
+        }
+    }
+    else {
+        for (auto& e : _enemies) {
+            if (e.isAlive() && len(e.getPosition() - _in.m) <= r) {
+                n += _cast == FIRE || !(e.getTypeIndex() == 12);
+            }
+        }
+    }
+    const std::string s =
+        (_cast == HUM ? "Vào vòng " : "Trúng ") + std::to_string(n) + (_cast == HUM ? " trụ" : " quái");
+    const float y = _in.m.y + r + 34 > 860 ? _in.m.y - r - 30 : _in.m.y + r + 34, w = ui::width(s, 36);
+    ui::rect(t, { _in.m.x - w / 2 - 12, y - 22, w + 24, 44 }, C(12, 15, 42, 215));
+    ui::text(t, s, _in.m.x, y - 1, 36, c, ui::M);
+}
+
+void cgame::renderOverlay(sf::RenderTarget& t) {
+    if (!_placing.empty()) {
+        renderPath(t); // ve sau lop sang de mui ten truoc/lung doc duoc ban dem
+    }
+    overlayMarks(t);
+    overlayGate(t);
+    if (_selected) {
+        harmonyLinks(t, _selected->getPosition(), _selected->getTypeId());
+        dashedCircle(t, _selected->getPosition(), _selected->range(), ui::CREAM);
+        if (_selected->canUpgrade()) {
+            const auto* n = getTowerNextLevelData(_selected->getTypeId(), _selected->getLevel());
+            if (n->range > _selected->range()) {
+                dashedCircle(t, _selected->getPosition(), n->range, C(166, 206, 90, 150));
+            }
+        }
+    }
+    if (!_placing.empty()) {
+        overlayPlacing(t);
+    }
+    if (_cast != NONE) {
+        overlayCast(t);
     }
 }
 
 void cgame::render(sf::RenderWindow& window) {
-    if (_map) {
-        _map->render(window);
-    }
-    renderBuildableTiles(window);
-    for (auto& tower : _towers) tower->render(window);
-
-    // Painter's algorithm: enemies lower on the screen are nearer the camera,
-    // so they must be drawn last. They used to be drawn in spawn order, which
-    // let a monster behind another be painted on top of it.
-    _renderOrder.clear();
-    _renderOrder.reserve(_enemies.size());
-    for (auto& enemy : _enemies) _renderOrder.push_back(&enemy);
-    std::stable_sort(_renderOrder.begin(), _renderOrder.end(),
-        [](const cenemy* a, const cenemy* b) { return a->getRenderDepth() < b->getRenderDepth(); });
-
-    for (cenemy* enemy : _renderOrder) enemy->render(window);
-    // Second pass: every health bar sits above every enemy body.
-    for (cenemy* enemy : _renderOrder) enemy->renderHealthBar(window);
-
-    for (auto& bullet : _bullets) bullet.render(window);
-    renderEffects(window);
-
-    const sf::Vector2f windowSize = sf::Vector2f(viewSizeU(window));
-
-    window.draw(_uiPanel);
-    if (_heartIcon.getSize().x > 0) window.draw(_livesIconSprite);
-    window.draw(_livesText);
-    if (_coinIcon.getSize().x > 0) window.draw(_moneyIconSprite);
-    window.draw(_moneyText);
-    if (_waveIcon.getSize().x > 0) window.draw(_waveIconSprite);
-    window.draw(_waveText);
-
-    if (!_waveProgressText.getString().isEmpty()) {
-        window.draw(_waveProgressText);
-    }
-
-    // Rain of Fire button, bottom left, with its cooldown shown as a fill bar.
-    {
-        const sf::Vector2f abilitySize(150.f, 56.f);
-        _abilityButton.setSize(abilitySize);
-        _abilityButton.setPosition(24.f, windowSize.y - abilitySize.y - 24.f);
-        const bool ready = isAbilityReady();
-        _abilityButton.setFillColor(ready ? sf::Color(150, 60, 30, 235) : sf::Color(48, 48, 58, 225));
-        _abilityButton.setOutlineThickness(2.f);
-        _abilityButton.setOutlineColor(_selectingAbilityTarget ? sf::Color::Yellow
-            : (ready ? sf::Color(255, 170, 90) : sf::Color(80, 80, 95)));
-        window.draw(_abilityButton);
-
-        if (!ready) {
-            _abilityCooldownBar.setSize(sf::Vector2f(abilitySize.x * getAbilityCooldownRatio(), 5.f));
-            _abilityCooldownBar.setPosition(_abilityButton.getPosition().x,
-                _abilityButton.getPosition().y + abilitySize.y - 5.f);
-            _abilityCooldownBar.setFillColor(sf::Color(255, 170, 90, 220));
-            window.draw(_abilityCooldownBar);
-        }
-
-        if (ready) {
-            _abilityText.setString("RAIN OF FIRE\n      (R)");
-            _abilityText.setFillColor(sf::Color::White);
-        }
-        else {
-            _abilityText.setString("RAIN OF FIRE\n      " +
-                std::to_string(static_cast<int>(_abilityCooldown.asSeconds()) + 1) + "s");
-            _abilityText.setFillColor(sf::Color(165, 170, 185));
-        }
-        sf::FloatRect ab = _abilityText.getLocalBounds();
-        _abilityText.setOrigin(ab.left + ab.width / 2.f, ab.top + ab.height / 2.f);
-        _abilityText.setPosition(_abilityButton.getPosition() + abilitySize / 2.f);
-        window.draw(_abilityText);
-    }
-
-    // Wave preview banner, centred just under the top edge.
-    if (!_wavePreviewText.getString().isEmpty() && !_levelWon && !_isGameOver) {
-        sf::FloatRect pb = _wavePreviewText.getLocalBounds();
-        _wavePreviewText.setOrigin(pb.left + pb.width / 2.f, pb.top + pb.height / 2.f);
-        _wavePreviewText.setPosition(windowSize.x / 2.f, 108.f);
-
-        sf::RectangleShape banner(sf::Vector2f(pb.width + 40.f, pb.height + 24.f));
-        banner.setOrigin(banner.getSize().x / 2.f, banner.getSize().y / 2.f);
-        banner.setPosition(windowSize.x / 2.f, 108.f);
-        banner.setFillColor(sf::Color(18, 24, 44, 215));
-        banner.setOutlineThickness(1.5f);
-        banner.setOutlineColor(sf::Color(120, 100, 60, 220));
-        window.draw(banner);
-        window.draw(_wavePreviewText);
-    }
-
-    float pauseButtonX = windowSize.x - _pauseButtonSprite.getGlobalBounds().width - 20.f;
-    _pauseButtonSprite.setPosition(pauseButtonX, 20.f);
-    float ffButtonX = pauseButtonX - _ffButtonSprite.getGlobalBounds().width - 10.f;
-    _ffButtonSprite.setPosition(ffButtonX, 20.f);
-    window.draw(_ffButtonSprite);
-    window.draw(_pauseButtonSprite);
-
-    // Current speed, drawn under the fast-forward button so the player can see
-    // which of the three steps is active.
-    _speedLabel.setString(std::to_string(static_cast<int>(_gameSpeedMultiplier)) + "x");
-    _speedLabel.setPosition(ffButtonX + _ffButtonSprite.getGlobalBounds().width / 2.f -
-        _speedLabel.getLocalBounds().width / 2.f, 62.f);
-    window.draw(_speedLabel);
-
-    // Between waves, offer an explicit button instead of relying on the player
-    // knowing about the N key.
-    if (!_waveInProgress && !_levelWon && !_isGameOver) {
-        const sf::Vector2f buttonSize(230.f, 54.f);
-        _startWaveButton.setSize(buttonSize);
-        _startWaveButton.setPosition(windowSize.x / 2.f - buttonSize.x / 2.f, windowSize.y - 96.f);
-        _startWaveButton.setFillColor(sf::Color(40, 140, 70, 235));
-        _startWaveButton.setOutlineThickness(2.f);
-        _startWaveButton.setOutlineColor(sf::Color(140, 235, 160, 255));
-
-        _startWaveText.setString("START WAVE  (N)");
-        sf::FloatRect b = _startWaveText.getLocalBounds();
-        _startWaveText.setOrigin(b.left + b.width / 2.f, b.top + b.height / 2.f);
-        _startWaveText.setPosition(_startWaveButton.getPosition() + buttonSize / 2.f);
-
-        window.draw(_startWaveButton);
-        window.draw(_startWaveText);
-    }
-
-    renderTowerUI(window);
-    renderTowerSelectionPanel(window);
-
-    if (!_hintText.getString().isEmpty() && !_levelWon && !_isGameOver) {
-        sf::FloatRect hintBounds = _hintText.getLocalBounds();
-        _hintText.setOrigin(hintBounds.left + hintBounds.width / 2.f, hintBounds.top + hintBounds.height / 2.f);
-        _hintText.setPosition(windowSize.x / 2.f, windowSize.y - 130.f);
-        window.draw(_hintText);
-    }
-
-    if (!_messageText.getString().isEmpty()) {
-        sf::FloatRect textBounds = _messageText.getLocalBounds();
-        _messageText.setOrigin(textBounds.left + textBounds.width / 2.f, textBounds.top + textBounds.height / 2.f);
-        _messageText.setPosition(windowSize.x / 2.f, windowSize.y / 2.f);
-        window.draw(_messageText);
-    }
-    if (_inIntermission) {
-        // Moved off the centre of the map so it stops covering the battlefield.
-        sf::FloatRect timerBounds = _timerText.getLocalBounds();
-        _timerText.setOrigin(timerBounds.left + timerBounds.width / 2.f, timerBounds.top + timerBounds.height / 2.f);
-        _timerText.setPosition(windowSize.x / 2.f, 60.f);
-        window.draw(_timerText);
-    }
-    if (_selectingTowerToBuild) {
-        updateTowerPlacementPreview(window);
-
-        // Show what the tower would actually cover before paying for it.
-        auto it = _towerBlueprints.find(_selectedTowerType);
-        if (it != _towerBlueprints.end() && !it->second.empty()) {
-            const float radius = it->second[0].range;
-            sf::CircleShape rangePreview(radius);
-            rangePreview.setOrigin(radius, radius);
-            rangePreview.setPosition(_towerPlacementPreview.getPosition());
-            rangePreview.setFillColor(sf::Color(255, 255, 255, 20));
-            rangePreview.setOutlineThickness(1.5f);
-            rangePreview.setOutlineColor(_canPlaceTower ? sf::Color(140, 255, 160, 170)
-                : sf::Color(255, 120, 120, 170));
-            window.draw(rangePreview);
-        }
-        window.draw(_towerPlacementPreview);
-    }
-
-    // Drawn last so nothing overlaps the opening instructions.
-    if (!_instructionsDismissed && !_waveInProgress && !_levelWon && !_isGameOver) {
-        renderInstructionPanel(window);
-    }
-}
-
-void cgame::renderTowerUI(sf::RenderWindow& window) {
-    if (!_selectedTower || !_isUpgradePanelVisible) return;
-
-    const cbasictower& tower = *_selectedTower;
-    const TowerLevelData& data = tower.getCurrentLevelData();
-
-    const float radius = data.range;
-    sf::CircleShape rangeCircle(radius);
-    rangeCircle.setFillColor(sf::Color(100, 100, 100, 30));
-    rangeCircle.setOutlineColor(sf::Color(255, 255, 255, 150));
-    rangeCircle.setOutlineThickness(1.5f);
-    rangeCircle.setOrigin(radius, radius);
-    rangeCircle.setPosition(tower.getPosition());
-    window.draw(rangeCircle);
-
-    // Splash towers also show the blast they cover, so the difference between
-    // the two tower types is visible rather than just described.
-    if (data.splashRadius > 0.f) {
-        sf::CircleShape splashCircle(data.splashRadius);
-        splashCircle.setFillColor(sf::Color(255, 160, 60, 35));
-        splashCircle.setOutlineColor(sf::Color(255, 180, 90, 130));
-        splashCircle.setOutlineThickness(1.f);
-        splashCircle.setOrigin(data.splashRadius, data.splashRadius);
-        splashCircle.setPosition(tower.getPosition());
-        window.draw(splashCircle);
-    }
-
-    window.draw(_upgradeButton);
-    window.draw(_upgradeText);
-    if (tower.canUpgrade()) window.draw(_costText);
-    window.draw(_sellButton);
-    window.draw(_sellText);
-    window.draw(_sellValueText);
-
-    // Level plus the numbers that actually matter, right under the tower.
-    std::stringstream label;
-    label << "Lv " << tower.getLevel() << "   DMG " << data.damage
-        << "   RNG " << static_cast<int>(data.range);
-    sf::Text towerLabel(label.str(), _gameFont, 14);
-    towerLabel.setFillColor(sf::Color(235, 240, 255));
-    sf::FloatRect labelBounds = towerLabel.getLocalBounds();
-    towerLabel.setOrigin(labelBounds.left + labelBounds.width / 2.f, labelBounds.top);
-
-    sf::RectangleShape labelBox(sf::Vector2f(labelBounds.width + 16.f, labelBounds.height + 12.f));
-    labelBox.setFillColor(sf::Color(18, 24, 44, 210));
-    labelBox.setOrigin(labelBox.getSize().x / 2.f, 0.f);
-    labelBox.setPosition(tower.getPosition().x, tower.getPosition().y + 26.f);
-
-    towerLabel.setPosition(tower.getPosition().x, tower.getPosition().y + 32.f);
-    window.draw(labelBox);
-    window.draw(towerLabel);
-}
-
-sf::Texture& cgame::getTexture(const std::string& texturePath) {
-    auto it = _textureManager.find(texturePath);
-    if (it != _textureManager.end()) {
-        return it->second;
-    }
-    else {
-        sf::Texture newTexture;
-        if (newTexture.loadFromFile(texturePath)) {
-            _textureManager[texturePath] = newTexture;
-            return _textureManager[texturePath];
-        }
-        else {
-            std::cerr << "Khong the tai texture: " << texturePath << std::endl;
-            static sf::Texture emptyTexture;
-            return emptyTexture;
-        }
-    }
-}
-
-void cgame::setPaused(bool paused) {
-    _isPaused = paused;
-}
-
-bool cgame::isPaused() const {
-    return _isPaused;
-}
-
-void cgame::updateUpgradePanel() {
-    if (!_selectedTower || !_isUpgradePanelVisible) return;
-    cbasictower& tower = *_selectedTower;
-    sf::Vector2f towerPos = tower.getPosition();
-    float buttonWidth = 90.f, buttonHeight = 35.f, buttonSpacing = 10.f;
-    float totalWidth = buttonWidth * 2 + buttonSpacing;
-    float startX = towerPos.x - totalWidth / 2.f;
-    float buttonY = towerPos.y - 120;
-    // Keep the panel on the canvas: a tower near an edge used to push its
-    // buttons off screen where they could not be clicked.
-    if (startX < 8.f) startX = 8.f;
-    if (startX + totalWidth > VIRTUAL_WIDTH - 8.f) startX = VIRTUAL_WIDTH - 8.f - totalWidth;
-    if (buttonY < 8.f) buttonY = towerPos.y + 40.f;
-    _upgradeButton.setSize({ buttonWidth, buttonHeight });
-    _upgradeButton.setOrigin(0, 0);
-    _upgradeButton.setPosition(startX, buttonY);
-    if (tower.isBusy()) {
-        _upgradeButton.setFillColor(sf::Color(80, 80, 80));
-        _upgradeText.setString("UPGRADING...");
-        _costText.setString("");
-    }
-    else if (tower.canUpgrade()) {
-        // Grey the button out when the upgrade is unaffordable, instead of
-        // letting the player click it and have nothing happen.
-        const bool affordable = (_money >= tower.getUpgradeCost());
-        _upgradeButton.setFillColor(affordable ? sf::Color(30, 144, 255) : sf::Color(70, 80, 95));
-        _upgradeText.setString("UPGRADE");
-        _costText.setString(std::to_string(tower.getUpgradeCost()) + " G");
-        _costText.setFillColor(affordable ? sf::Color::White : sf::Color(230, 120, 120));
-    }
-    else {
-        _upgradeButton.setFillColor(sf::Color(80, 80, 80));
-        _upgradeText.setString("MAX LEVEL");
-        _costText.setString("");
-    }
-    _upgradeText.setFont(_gameFont);
-    _upgradeText.setCharacterSize(14);
-    sf::FloatRect textBounds = _upgradeText.getLocalBounds();
-    _upgradeText.setOrigin(textBounds.left + textBounds.width / 2.f, textBounds.top + textBounds.height / 2.f);
-    _upgradeText.setPosition(_upgradeButton.getPosition() + sf::Vector2f(buttonWidth / 2, buttonHeight / 2 - 5));
-    _costText.setFont(_gameFont);
-    _costText.setCharacterSize(12);
-    sf::FloatRect costBounds = _costText.getLocalBounds();
-    _costText.setOrigin(costBounds.left + costBounds.width / 2.f, costBounds.top + costBounds.height / 2.f);
-    _costText.setPosition(_upgradeButton.getPosition() + sf::Vector2f(buttonWidth / 2, buttonHeight / 2 + 8));
-    _sellButton.setSize({ buttonWidth, buttonHeight });
-    _sellButton.setOrigin(0, 0);
-    _sellButton.setPosition(startX + buttonWidth + buttonSpacing, buttonY);
-    if (tower.isBusy()) {
-        _sellButton.setFillColor(sf::Color(80, 80, 80));
-    }
-    else {
-        _sellButton.setFillColor(sf::Color(220, 50, 50));
-    }
-    _sellText.setFont(_gameFont);
-    _sellText.setString("SELL");
-    _sellText.setCharacterSize(14);
-    sf::FloatRect sellTextBounds = _sellText.getLocalBounds();
-    _sellText.setOrigin(sellTextBounds.left + sellTextBounds.width / 2.f, sellTextBounds.top + sellTextBounds.height / 2.f);
-    _sellText.setPosition(_sellButton.getPosition() + sf::Vector2f(buttonWidth / 2, buttonHeight / 2 - 5));
-    _sellValueText.setFont(_gameFont);
-    _sellValueText.setString(std::to_string(tower.getSellValue()) + " G");
-    _sellValueText.setCharacterSize(12);
-    sf::FloatRect sellValueBounds = _sellValueText.getLocalBounds();
-    _sellValueText.setOrigin(sellValueBounds.left + sellValueBounds.width / 2.f, sellValueBounds.top + sellValueBounds.height / 2.f);
-    _sellValueText.setPosition(_sellButton.getPosition() + sf::Vector2f(buttonWidth / 2, buttonHeight / 2 + 8));
-}
-
-bool cgame::hasWon() const {
-    return _levelWon;
-}
-
-int cgame::getLives() const {
-    return _lives;
-}
-
-int cgame::getMaxLives() const {
-    return _maxLives;
-}
-
-std::string cgame::getCurrentMapId() const {
-    return _currentMapId;
-}
-void cgame::saveGame(const std::string& filename) const {
-    std::ofstream saveFile(filename);
-    if (!saveFile.is_open()) {
-        std::cerr << "Error: Could not open save file for writing: " << filename << std::endl;
+    if (!_map) {
         return;
     }
-    saveFile << "map_id " << _currentMapId << std::endl;
-    saveFile << "lives " << _lives << std::endl;
-    saveFile << "max_lives " << _maxLives << std::endl;
-    saveFile << "money " << _money << std::endl;
-    saveFile << "wave " << _currentWave << std::endl;
-    saveFile << "wave_in_progress " << (_waveInProgress ? 1 : 0) << std::endl;
-    saveFile << "wave_enemy_type " << _currentWaveEnemyTypeIndex << std::endl;
-    saveFile << "enemies_spawned " << _enemiesSpawnedThisWave << std::endl;
-    saveFile << "spawn_timer " << _timeSinceLastSpawn.asSeconds() << std::endl;
-    // Progress and score state, so a resumed run keeps its stats instead of
-    // reporting zero kills and zero time on the victory screen.
-    saveFile << "enemies_defeated " << _enemiesDefeated << std::endl;
-    saveFile << "level_time " << _levelTime.asSeconds() << std::endl;
-    saveFile << "in_intermission " << (_inIntermission ? 1 : 0) << std::endl;
-    saveFile << "intermission_timer " << _intermissionTimer.asSeconds() << std::endl;
-
-    // The rest of the wave's spawn order. Without it, resuming mid-wave used to
-    // invent a fresh set of enemy types.
-    saveFile << "spawn_queue " << _spawnQueue.size();
-    for (int typeIndex : _spawnQueue) saveFile << " " << typeIndex;
-    saveFile << std::endl;
-
-    int validTowers = 0;
-    for (const auto& tower : _towers) if (!tower->isPendingRemoval()) validTowers++;
-    saveFile << "towers_count " << validTowers << std::endl;
-    for (const auto& tower : _towers) {
-        if (!tower->isPendingRemoval()) {
-            saveFile << "tower " << tower->getTypeId() << " " << tower->getLevel() << " "
-                << tower->getPosition().x << " " << tower->getPosition().y << std::endl;
+    renderWorld();
+    const auto vp = window.getViewport(window.getView());
+    _world.setSmooth(std::abs(vp.width - 1920) > .5f || std::abs(vp.height - 1080) > .5f);
+    sf::Sprite s(_world.getTexture());
+    window.draw(s);
+    const V o = fx.shakeOffset();
+    if (o.x != 0 || o.y != 0) {
+        s.setPosition(o);
+        window.draw(s);
+    }
+    ui::begin(window);
+    if (!isGameOver()) {
+        fx.drawCoins(window); // duoi chu bay va moi bang: dong xu khong che con so nao
+        for (auto& f : _floats) {
+            const float a = std::min(1.f, f.t / .4f);
+            C c = f.c;
+            c.a = sf::Uint8(255 * a);
+            const float iw = f.icon >= 0 ? 28.f : 0.f, w = f.w - 8 - iw;
+            if (f.icon >= 0) { // nhan co icon hay mau xam: lot nen de doc duoc tren thanh mau va chuong nho
+                ui::rect(window, f.box(), C(12, 15, 42, sf::Uint8(190 * a)));
+                ui::icon(window, f.icon, f.p.x - w / 2, f.p.y, 1, C(255, 255, 255, c.a));
+            }
+            ui::text(window, f.s, f.p.x - w / 2 + iw / 2, f.p.y, f.size, c, ui::L, false, 2);
         }
     }
-
-    // Count only the enemies actually written below; the old code wrote
-    // _enemies.size() but then skipped the dying ones.
-    int savedEnemies = 0;
-    for (const auto& enemy : _enemies) {
-        if (enemy.isActive() && enemy.isAlive()) savedEnemies++;
+    if (!isGameOver()) {
+        renderHud(window);
     }
-    saveFile << "enemies_on_map_count " << savedEnemies << std::endl;
-    for (const auto& enemy : _enemies) {
-        if (enemy.isActive() && enemy.isAlive()) {
-            saveFile << "enemy " << enemy.getTypeIndex() << " " << enemy.getHealth() << " "
-                << enemy.getPosition().x << " " << enemy.getPosition().y << " "
-                << enemy.getPathIndex() << std::endl;
-        }
-    }
-    std::cout << "Game saved successfully to " << filename << std::endl;
-    saveFile.close();
+    _in.click = false;
 }
 
-bool cgame::loadGame(const std::string& filename) {
-    std::ifstream saveFile(filename);
-    if (!saveFile.is_open()) {
-        std::cerr << "Info: No save file found at: " << filename << std::endl;
+// ===================================================================== luu / tai
+// Moi dong mot khoa. Ban luu cu (thieu khoa moi) van doc duoc. Ghi ra tep tam roi doi ten, de mat dien giua chung khong
+// hong ban luu cu.
+bool cgame::saveGame(const std::string& filename) const {
+    if (!_map || isGameOver() || _lives <= 0) {
+        return false; // tran da xong thi khong con gi de choi tiep
+    }
+    const std::string tmp = filename + ".tmp";
+    std::ofstream f(tmp);
+    if (!f) {
+        std::cerr << "Khong ghi duoc ban luu: " << filename << std::endl;
         return false;
     }
-    resetGameStats();
-    std::string key;
-    int towersCount = 0, enemiesOnMapCount = 0;
-    while (saveFile >> key) {
-        if (key == "map_id") saveFile >> _currentMapId;
-        else if (key == "lives") saveFile >> _lives;
-        else if (key == "max_lives") saveFile >> _maxLives;
-        else if (key == "money") saveFile >> _money;
-        else if (key == "wave") saveFile >> _currentWave;
-        else if (key == "wave_in_progress") { int v; saveFile >> v; _waveInProgress = (v == 1); }
-        else if (key == "wave_enemy_type") saveFile >> _currentWaveEnemyTypeIndex;
-        else if (key == "enemies_spawned") saveFile >> _enemiesSpawnedThisWave;
-        else if (key == "spawn_timer") { float s; saveFile >> s; _timeSinceLastSpawn = sf::seconds(s); }
-        else if (key == "enemies_defeated") saveFile >> _enemiesDefeated;
-        else if (key == "level_time") { float s; saveFile >> s; _levelTime = sf::seconds(s); }
-        else if (key == "in_intermission") { int v; saveFile >> v; _inIntermission = (v == 1); }
-        else if (key == "intermission_timer") { float s; saveFile >> s; _intermissionTimer = sf::seconds(s); }
-        else if (key == "spawn_queue") {
-            size_t queueSize = 0;
-            saveFile >> queueSize;
-            _spawnQueue.clear();
-            _spawnQueue.reserve(queueSize);
-            for (size_t i = 0; i < queueSize; ++i) {
-                int typeIndex = 0;
-                if (!(saveFile >> typeIndex)) break;
-                _spawnQueue.push_back(typeIndex);
-            }
+    f << "map_id " << _currentMapId;
+    auto put = [&](const char* k, const auto& v) { f << "\n" << k << " " << v; };
+    put("mode", _mode);
+    put("branch", _map->branch);
+    put("am", _am);
+    put("event", _event);
+    put("event_done", _eventDoneWave);
+    put("fire_cd", _fireCd);
+    put("bells", _bellsUsed);
+    put("lives", _lives);
+    put("max_lives", _maxLives);
+    put("money", _money);
+    put("wave", _currentWave);
+    put("wave_in_progress", _waveInProgress);
+    put("wave_enemy_type", _currentWaveEnemyTypeIndex);
+    put("enemies_spawned", _enemiesSpawnedThisWave);
+    put("spawn_timer", _timeSinceLastSpawn.asSeconds());
+    put("spawn_interval", _spawnInterval.asSeconds());
+    put("enemies_defeated", _enemiesDefeated);
+    put("level_time", _levelTime.asSeconds());
+    put("in_intermission", _inIntermission);
+    put("intermission_timer", _intermissionTimer.asSeconds());
+    auto list = [&](const char* k, const std::vector<int>& v) {
+        f << "\n" << k << " " << v.size();
+        for (int t : v) {
+            f << " " << t;
         }
-        else if (key == "towers_count") saveFile >> towersCount;
-        else if (key == "tower") {
-            std::string typeId; int level; float posX, posY;
-            saveFile >> typeId >> level >> posX >> posY;
-            auto it = _towerBlueprints.find(typeId);
-            if (it != _towerBlueprints.end()) {
-                const auto& towerLevels = it->second;
-                if (level > 0 && static_cast<size_t>(level) <= towerLevels.size()) {
-                    const TowerLevelData& levelData = towerLevels[level - 1];
-                    cpoint towerPosition(posX, posY);
-                    if (typeId == "ArcherTower") {
-                        _towers.push_back(std::make_unique<carchertower>(this, levelData, towerPosition, nextTowerId++));
-                    }
-                    else if (typeId == "CannonTower") {
-                        _towers.push_back(std::make_unique<ccannontower>(this, levelData, towerPosition, nextTowerId++));
-                    }
-                    else {
-                        continue;
-                    }
-                    // A restored tower only knew about its final level's cost,
-                    // so selling it refunded far too little. Rebuild the real
-                    // total from the blueprint.
-                    int invested = 0;
-                    for (int l = 0; l < level; ++l) invested += towerLevels[l].cost;
-                    _towers.back()->restoreInvestment(invested);
-                }
-            }
+    };
+    list("spawn_queue", _spawnQueue);
+    if (_pendingWaveNumber > 0) {
+        list("pending_wave", _pendingWaveQueue);
+    }
+    if (!_eventChoices.empty()) {
+        list("event_choices", _eventChoices);
+    }
+    for (auto& [t, n] : _leaks) {
+        f << "\nleak " << t << " " << n;
+    }
+    int n = 0;
+    for (auto& t : _towers) {
+        n += !t->isSold();
+    }
+    f << "\ntowers_count " << n;
+    for (auto& t : _towers) {
+        if (!t->isSold()) {
+            f << "\ntower " << t->getTypeId() << " " << t->paidLevel() << " " << t->getPosition().x << " "
+              << t->getPosition().y << "\naim " << t->aim << "\ntower_state " << t->invested() << " " << t->stun << " "
+              << t->haste;
         }
-        else if (key == "enemies_on_map_count") {
-            saveFile >> enemiesOnMapCount;
-            if (enemiesOnMapCount > 0) _enemies.reserve(enemiesOnMapCount);
+    }
+    n = 0;
+    for (auto& e : _enemies) {
+        n += e.isActive() && e.isAlive();
+    }
+    f << "\nenemies_on_map_count " << n;
+    for (auto& e : _enemies) {
+        if (e.isActive() && e.isAlive()) {
+            const auto s = e.state();
+            f << "\nenemy " << e.getTypeIndex() << " " << e.getHealth() << " " << e.getPosition().x << " "
+              << e.getPosition().y << " " << e.getPathIndex() << "\nenemy_state " << s.travelled << " " << s.reverse
+              << " " << s.immune << " " << s.slowT << " " << s.slowK << " " << s.skill << " " << s.maxHp << " "
+              << s.money;
         }
-        else if (key == "enemy") {
-            if (!_map) continue;
-            int typeIndex, pathIndex; float health, posX, posY;
-            saveFile >> typeIndex >> health >> posX >> posY >> pathIndex;
-            if (typeIndex >= 0 && static_cast<size_t>(typeIndex) < _availableEnemyTypes.size()) {
-                // Rebuild the enemy with the same wave scaling it spawned with,
-                // otherwise its health bar reads against the unscaled maximum.
-                EnemyType scaledType = _availableEnemyTypes.at(typeIndex);
-                const int waveForScaling = (_currentWave > 0) ? _currentWave : 1;
-                scaledType.health = static_cast<int>(scaledType.health * std::pow(1.22, waveForScaling - 1));
-                scaledType.speed = scaledType.speed * (1.f + (waveForScaling - 1) * 0.04f);
-                scaledType.moneyValue = scaledType.moneyValue + waveForScaling * 2;
+    }
+    f << std::endl;
+    f.close();
+    return replaceFile(tmp, filename, bool(f));
+}
 
-                const auto& path = _map->getEnemyPath();
-                _enemies.emplace_back(this, scaledType, typeIndex, path);
-                cenemy& newEnemy = _enemies.back();
-                newEnemy.setHealth(health);
-                newEnemy.setPosition(cpoint(posX, posY));
-                newEnemy.setPathIndex(pathIndex);
+bool cgame::peekSave(const std::string& filename, SaveInfo& o) {
+    std::ifstream f(filename);
+    std::string line, k;
+    o = SaveInfo();
+    while (std::getline(f, line)) {
+        std::stringstream s(line);
+        if (!(s >> k)) {
+            continue;
+        }
+        if (k == "map_id") {
+            s >> o.map;
+        }
+        else if (k == "wave") {
+            s >> o.wave;
+        }
+        else if (k == "wave_in_progress") {
+            s >> o.fighting;
+        }
+        else if (k == "lives") {
+            s >> o.lives;
+        }
+        else if (k == "mode" || k == "endless") { // ban luu truoc khi co Thu thach chi co khoa endless 0/1
+            std::string rest;
+            if (!(s >> o.mode) || s >> rest || o.mode < CAMPAIGN || o.mode > (k == "mode" ? HARD : ENDLESS)) {
+                return false;
             }
         }
     }
+    // Dot vuot dot cuoi, hoac da xong dot cuoi: khong con gi de choi tiep.
+    const int last = wavesFor(o.map, o.mode);
+    return !o.map.empty() && o.lives > 0 && o.wave <= last && (o.wave < last || o.fighting > 0);
+}
 
-    _totalWaves = totalWavesForCurrentMap();
-    _enemiesPerWave = static_cast<int>(_spawnQueue.size());
-    if (_currentWave > 0) {
-        _levelIsActive = true;
-        _instructionsDismissed = true;
+// Dong "tower <loai> <cap> <x> <y>": bo qua neu sai loai, sai cap, ngoai o xay duoc hoac trung o.
+bool cgame::loadTower(std::istream& s) {
+    std::string id;
+    int lv = 0;
+    float px = 0, py = 0;
+    if (!(s >> id >> lv >> px >> py)) {
+        return false;
     }
-    if (_waveInProgress && _spawnQueue.empty()) {
-        // Older save files carry no spawn queue; rebuild one so the wave can
-        // still finish instead of hanging with no enemies left to spawn.
-        buildWaveComposition();
-        if (_enemiesSpawnedThisWave > _enemiesPerWave) _enemiesSpawnedThisWave = _enemiesPerWave;
+    if (!(px >= 0 && px < 1920 && py >= 0 && py < 1080)) {
+        return false; // chan truoc khi doi sang int
     }
-    _messageText.setString("");
-    updateHudText();
-
-    std::cout << "Game loaded successfully from " << filename << std::endl;
-    saveFile.close();
+    auto it = _towerBlueprints.find(id);
+    const sf::Vector2i cell = _map->getGridCoordinates({ px, py });
+    bool ok = it != _towerBlueprints.end() && lv > 0 && size_t(lv) <= it->second.size() &&
+              _map->isBuildable(cell.y, cell.x);
+    for (auto& t : _towers) {
+        ok &= _map->getGridCoordinates(t->getPosition()) != cell;
+    }
+    if (!ok) {
+        return false;
+    }
+    int paid = 0;
+    for (int l = 0; l < lv; ++l) {
+        paid += it->second[l].cost;
+    }
+    _towers.push_back(makeTower(this, id, it->second[lv - 1], cpoint(px, py), nextTowerId++));
+    _towers.back()->restoreInvestment(paid);
     return true;
 }
 
-int cgame::getEnemiesDefeated() const {
-    return _enemiesDefeated;
+// Dong "enemy <loai> <mau> <x> <y> <diem re>".
+bool cgame::loadEnemy(std::istream& s) {
+    int t = -1, idx = 0;
+    float hp = 0, px = 0, py = 0;
+    if (!(s >> t >> hp >> px >> py >> idx) || t < 0 || t >= (int)_availableEnemyTypes.size() || hp <= 0 ||
+        _enemies.size() >= 500) {
+        return false;
+    }
+    addEnemy(t, 1, 0);
+    cenemy& e = _enemies.back();
+    e.setHealth(std::min(hp, e.getMaxHealth()));
+    e.setPosition(cpoint(px, py));
+    e.setPathIndex(idx);
+    return true;
 }
 
-sf::Time cgame::getLevelTime() const {
-    return _levelTime;
-}
-
-long cgame::calculateScore() const {
-    long score = _enemiesDefeated * 100;
-    long timePenalty = static_cast<long>(_levelTime.asSeconds());
-    score -= timePenalty;
-    return std::max(0L, score);
-}
-
-void cgame::renderInstructionPanel(sf::RenderWindow& window) {
-    sf::Vector2f windowSize = sf::Vector2f(viewSizeU(window));
-    sf::Vector2f windowCenter = windowSize / 2.f;
-
-    sf::RectangleShape panel;
-    panel.setSize({ windowSize.x * 0.66f, windowSize.y * 0.60f });
-    panel.setFillColor(sf::Color(25, 40, 80, 235));
-    panel.setOutlineColor(sf::Color(100, 120, 180, 255));
-    panel.setOutlineThickness(3.f);
-    panel.setOrigin(panel.getSize() / 2.f);
-    panel.setPosition(windowCenter);
-
-    sf::Text title;
-    title.setFont(_gameFont);
-    title.setString("INSTRUCTIONS");
-    title.setCharacterSize(48);
-    title.setStyle(sf::Text::Bold);
-    title.setFillColor(sf::Color::Yellow);
-
-    sf::FloatRect titleBounds = title.getLocalBounds();
-    title.setOrigin(titleBounds.left + titleBounds.width / 2.f, titleBounds.top + titleBounds.height / 2.f);
-    title.setPosition(windowCenter.x, panel.getPosition().y - panel.getSize().y / 2.f + 50.f);
-
-    std::vector<sf::Text> lines;
-    std::vector<std::string> instructions = {
-        "Archer Tower - cheap, fast, long range, hits one enemy.",
-        "Cannon Tower - costly, slow, short range, hits a whole group.",
-        "",
-        "Armoured enemies soak a flat amount from EVERY hit, so a few heavy",
-        "cannon shells beat a stream of light arrows. The banner at the top",
-        "shows what the next wave brings and how armoured it is.",
-        "",
-        "Pick a tower at the bottom right, then click a green tile.",
-        "RAIN OF FIRE (R) calls an area strike that ignores armour.",
-        "SPACE cycles speed 1x / 2x / 3x.   N calls the wave early for gold.",
-        "",
-        "PRESS 'N' OR CLICK ANYWHERE TO BEGIN"
+// Tep luu la du lieu ngoai: moi so doc vao deu bi chan trong khoang hop le, loai quai la thi bo.
+bool cgame::loadGame(const std::string& filename) {
+    SaveInfo info;
+    if (!_map || !peekSave(filename, info) || info.map != _currentMapId) {
+        return false;
+    }
+    std::ifstream f(filename);
+    _mode = info.mode;
+    resetGameStats();
+    const int types = (int)_availableEnemyTypes.size();
+    std::string line, k;
+    bool towerOk = false, enemyOk = false; // dong bi bo thi dong trang thai di kem cung bo
+    auto lim = [](auto v, auto a, auto b) { return std::max(decltype(v)(a), std::min(decltype(v)(b), v)); };
+    auto list = [&](std::stringstream& s, int hi) {
+        int n = 0;
+        s >> n;
+        std::vector<int> v;
+        for (int t; (int)v.size() < std::min(n, 500) && s >> t;) {
+            v.push_back(t >= 0 && t < hi ? t : -1);
+        }
+        return v;
     };
-
-    float textStartY = title.getPosition().y + 80.f;
-    for (size_t i = 0; i < instructions.size(); ++i) {
-        sf::Text line;
-        line.setFont(_gameFont);
-        line.setString(instructions[i]);
-        line.setCharacterSize(22);
-        line.setFillColor(sf::Color::White);
-
-        if (i == instructions.size() - 1) {
-            line.setCharacterSize(26);
-            line.setStyle(sf::Text::Bold);
-            line.setFillColor(sf::Color(100, 255, 100));
+    while (std::getline(f, line)) {
+        std::stringstream s(line);
+        if (!(s >> k)) {
+            continue;
         }
-
-        sf::FloatRect lineBounds = line.getLocalBounds();
-        line.setOrigin(lineBounds.left + lineBounds.width / 2.f, lineBounds.top + lineBounds.height / 2.f);
-        line.setPosition(windowCenter.x, textStartY + (i * 34.f));
-        lines.push_back(line);
-    }
-
-    window.draw(panel);
-    window.draw(title);
-    for (const auto& line : lines) {
-        window.draw(line);
-    }
-}
-
-// Friendly name for a blueprint id, used on the build bar and its tooltip.
-static std::string towerDisplayName(const std::string& typeId) {
-    if (typeId == "ArcherTower") return "Archer";
-    if (typeId == "CannonTower") return "Cannon";
-    return typeId;
-}
-
-void cgame::setupTowerSelectionPanel(sf::RenderWindow& window) {
-    const sf::Vector2u windowSize = viewSizeU(window);
-
-    const float panelWidth = 260.f;
-    const float panelHeight = 132.f;
-    const float buttonSize = 84.f;
-    const float spacing = 16.f;
-    const float panelX = static_cast<float>(windowSize.x) - panelWidth;
-    const float panelY = static_cast<float>(windowSize.y) - panelHeight;
-    _towerPanel.setSize({ panelWidth, panelHeight });
-    _towerPanel.setPosition(panelX, panelY);
-    _towerPanel.setFillColor(sf::Color(20, 20, 30, 225));
-    _towerPanel.setOutlineColor(sf::Color(60, 60, 80, 255));
-    _towerPanel.setOutlineThickness(2.f);
-
-    // Give the start-wave button its geometry up front. render() lays it out
-    // every frame, but input is handled before the first render, so without
-    // this its bounds would be an empty rect on frame one.
-    const sf::Vector2f startButtonSize(230.f, 54.f);
-    _startWaveButton.setSize(startButtonSize);
-    _startWaveButton.setPosition(windowSize.x / 2.f - startButtonSize.x / 2.f,
-        static_cast<float>(windowSize.y) - 96.f);
-
-    _towerSelectionButtons.clear();
-    if (_towerBlueprints.empty()) return;
-
-    const float count = static_cast<float>(_towerBlueprints.size());
-    const float totalButtonsWidth = (count * buttonSize) + ((count - 1.f) * spacing);
-    const float buttonsStartX = panelX + (panelWidth - totalButtonsWidth) / 2.f;
-    const float buttonsY = panelY + panelHeight - buttonSize - 10.f;
-
-    int i = 0;
-    for (const auto& pair : _towerBlueprints) {
-        const std::string& typeId = pair.first;
-        const auto& levelData = pair.second[0];
-
-        TowerSelectionButton newButton;
-        newButton.towerTypeId = typeId;
-
-        newButton.buttonShape.setSize({ buttonSize, buttonSize });
-        newButton.buttonShape.setPosition(buttonsStartX + i * (buttonSize + spacing), buttonsY);
-        newButton.buttonShape.setFillColor(sf::Color(50, 50, 70, 255));
-        newButton.buttonShape.setOutlineThickness(2.f);
-        newButton.buttonShape.setOutlineColor(sf::Color(60, 60, 80, 255));
-
-        newButton.towerIcon.setTexture(getTexture(levelData.idle_texturePath));
-        newButton.towerIcon.setTextureRect(sf::IntRect(levelData.idle_startFrame * levelData.frameSize.x, 0, levelData.frameSize.x, levelData.frameSize.y));
-        newButton.towerIcon.setScale(0.5f, 0.5f);
-        sf::FloatRect iconBounds = newButton.towerIcon.getLocalBounds();
-        newButton.towerIcon.setOrigin(iconBounds.width / 2.f, iconBounds.height / 2.f);
-        newButton.towerIcon.setPosition(newButton.buttonShape.getPosition().x + buttonSize / 2.f,
-            newButton.buttonShape.getPosition().y + buttonSize / 2.f - 8.f);
-
-        newButton.costText.setFont(_gameFont);
-        newButton.costText.setString(std::to_string(levelData.cost) + " G");
-        newButton.costText.setCharacterSize(16);
-        newButton.costText.setFillColor(sf::Color::Yellow);
-        sf::FloatRect textBounds = newButton.costText.getLocalBounds();
-        newButton.costText.setOrigin(textBounds.left + textBounds.width / 2.f, textBounds.top + textBounds.height / 2.f);
-        newButton.costText.setPosition(newButton.buttonShape.getPosition().x + buttonSize / 2.f,
-            newButton.buttonShape.getPosition().y + buttonSize - 13.f);
-
-        newButton.nameText.setFont(_gameFont);
-        newButton.nameText.setString(towerDisplayName(typeId));
-        newButton.nameText.setCharacterSize(14);
-        newButton.nameText.setFillColor(sf::Color(210, 220, 240));
-        sf::FloatRect nameBounds = newButton.nameText.getLocalBounds();
-        newButton.nameText.setOrigin(nameBounds.left + nameBounds.width / 2.f, nameBounds.top + nameBounds.height / 2.f);
-        newButton.nameText.setPosition(newButton.buttonShape.getPosition().x + buttonSize / 2.f, panelY + 18.f);
-
-        _towerSelectionButtons.push_back(newButton);
-        i++;
-    }
-}
-
-void cgame::updateTowerSelectionPanel() {
-    for (auto& button : _towerSelectionButtons) {
-        const auto& levelData = _towerBlueprints.at(button.towerTypeId)[0];
-        const bool isSelected = (_selectingTowerToBuild && _selectedTowerType == button.towerTypeId);
-
-        if (_money >= levelData.cost) {
-            button.isEnabled = true;
-            button.buttonShape.setFillColor(sf::Color(50, 50, 70, 255));
-            button.towerIcon.setColor(sf::Color::White);
-            button.costText.setFillColor(sf::Color::Yellow);
+        int i = 0;
+        float x = 0;
+        auto I = [&](int& to, int a, int b) {
+            if (s >> i) {
+                to = lim(i, a, b);
+            }
+        };
+        auto T = [&](sf::Time& to, float b) {
+            if (s >> x) {
+                to = sf::seconds(lim(x, 0.f, b));
+            }
+        };
+        if (k == "branch") {
+            if (s >> i && i >= 0) {
+                _map->forceBranch = i != 0;
+                _map->calculateEnemyPath(_currentMapId);
+            }
         }
-        else {
-            button.isEnabled = false;
-            button.buttonShape.setFillColor(sf::Color(30, 30, 30, 255));
-            button.towerIcon.setColor(sf::Color(128, 128, 128, 200));
-            // Say *why* the button is dead instead of just dimming it.
-            button.costText.setFillColor(sf::Color(220, 110, 110));
+        else if (k == "am") {
+            if (s >> x) {
+                _am = lim(x, 0.f, 100.f);
+            }
         }
-        button.buttonShape.setOutlineColor(isSelected ? sf::Color::Yellow : sf::Color(60, 60, 80, 255));
-    }
-}
-
-void cgame::renderTowerSelectionPanel(sf::RenderWindow& window) {
-    window.draw(_towerPanel);
-    for (const auto& button : _towerSelectionButtons) {
-        window.draw(button.buttonShape);
-        window.draw(button.towerIcon);
-        window.draw(button.nameText);
-        window.draw(button.costText);
-    }
-
-    // Hover tooltip. The stats used to be invisible, so there was no way to
-    // tell the two towers apart without buying one.
-    const sf::Vector2f mousePos = window.mapPixelToCoords(sf::Mouse::getPosition(window));
-    for (const auto& button : _towerSelectionButtons) {
-        if (!button.buttonShape.getGlobalBounds().contains(mousePos)) continue;
-
-        const auto& data = _towerBlueprints.at(button.towerTypeId)[0];
-        std::stringstream body;
-        body << towerDisplayName(button.towerTypeId) << "\n"
-            << "Cost    " << data.cost << " G\n"
-            << "Damage  " << data.damage << "\n"
-            << "Range   " << static_cast<int>(data.range) << "\n"
-            << "Rate    " << std::fixed << std::setprecision(2) << data.fireRate << "s";
-        if (data.splashRadius > 0.f) {
-            body << "\nSplash  " << static_cast<int>(data.splashRadius);
+        else if (k == "fire_cd") {
+            if (s >> x) {
+                _fireCd = lim(x, 0.f, 60.f);
+            }
         }
-
-        sf::Text tip(body.str(), _gameFont, 15);
-        tip.setFillColor(sf::Color(235, 240, 255));
-        tip.setLineSpacing(1.25f);
-
-        const sf::FloatRect tipBounds = tip.getLocalBounds();
-        sf::RectangleShape tipBox(sf::Vector2f(tipBounds.width + 24.f, tipBounds.height + 24.f));
-        tipBox.setFillColor(sf::Color(18, 24, 44, 240));
-        tipBox.setOutlineThickness(1.5f);
-        tipBox.setOutlineColor(sf::Color(110, 130, 190, 255));
-
-        // Anchor above the build bar and keep it inside the canvas.
-        float boxX = button.buttonShape.getPosition().x - 20.f;
-        const float canvasWidth = static_cast<float>(viewSizeU(window).x);
-        if (boxX + tipBox.getSize().x > canvasWidth - 8.f) {
-            boxX = canvasWidth - 8.f - tipBox.getSize().x;
+        else if (k == "event") {
+            I(_event, EV_NONE, EV_COUNT - 1);
         }
-        const float boxY = _towerPanel.getPosition().y - tipBox.getSize().y - 10.f;
-
-        tipBox.setPosition(boxX, boxY);
-        tip.setPosition(boxX + 12.f - tipBounds.left, boxY + 12.f - tipBounds.top);
-
-        window.draw(tipBox);
-        window.draw(tip);
-        break;
+        else if (k == "event_done") {
+            I(_eventDoneWave, 0, 99999);
+        }
+        else if (k == "bells") {
+            I(_bellsUsed, 0, 99999);
+        }
+        else if (k == "lives") {
+            I(_lives, 0, 999);
+        }
+        else if (k == "max_lives") {
+            I(_maxLives, 1, 999);
+        }
+        else if (k == "money") {
+            I(_money, 0, 9999999);
+        }
+        else if (k == "wave") {
+            I(_currentWave, 0, 9999);
+        }
+        else if (k == "wave_in_progress") {
+            I(i, 0, 1);
+            _waveInProgress = i;
+        }
+        else if (k == "in_intermission") {
+            I(i, 0, 1);
+            _inIntermission = i;
+        }
+        else if (k == "enemies_spawned") {
+            I(_enemiesSpawnedThisWave, 0, 500);
+        }
+        else if (k == "enemies_defeated") {
+            I(_enemiesDefeated, 0, 9999999);
+        }
+        else if (k == "spawn_timer") {
+            T(_timeSinceLastSpawn, 60);
+        }
+        else if (k == "spawn_interval") {
+            T(_spawnInterval, 10);
+        }
+        else if (k == "level_time") {
+            T(_levelTime, 1e6f);
+        }
+        else if (k == "intermission_timer") {
+            T(_intermissionTimer, 60);
+        }
+        else if (k == "spawn_queue") {
+            _spawnQueue = list(s, types);
+        }
+        else if (k == "pending_wave") {
+            _pendingWaveQueue = list(s, types);
+            _pendingWaveQueue.erase(std::remove(_pendingWaveQueue.begin(), _pendingWaveQueue.end(), -1),
+                                    _pendingWaveQueue.end());
+        }
+        else if (k == "event_choices") {
+            _eventChoices = list(s, EV_COUNT);
+            _eventChoices.erase(std::remove(_eventChoices.begin(), _eventChoices.end(), -1), _eventChoices.end());
+            if (_eventChoices.size() > 2) {
+                _eventChoices.resize(2);
+            }
+        }
+        else if (k == "leak") {
+            int t = -1, n = 0;
+            if (s >> t >> n && t >= 0 && t < types && n > 0) {
+                _leaks[t] = n;
+            }
+        }
+        else if (k == "tower") {
+            towerOk = loadTower(s);
+        }
+        else if (k == "aim") {
+            if (towerOk) {
+                I(_towers.back()->aim, 0, cbasictower::AIM_COUNT - 1);
+            }
+        }
+        else if (k == "tower_state") {
+            int paid = 0;
+            float st = 0, h = 0;
+            if (towerOk && s >> paid >> st >> h) {
+                _towers.back()->restoreInvestment(lim(paid, 0, 99999));
+                _towers.back()->stun = lim(st, 0.f, 10.f);
+                _towers.back()->haste = lim(h, 0.f, 10.f);
+            }
+        }
+        else if (k == "enemy") {
+            enemyOk = loadEnemy(s);
+        }
+        else if (k == "enemy_state") {
+            cenemy::State q;
+            if (enemyOk &&
+                s >> q.travelled >> q.reverse >> q.immune >> q.slowT >> q.slowK >> q.skill >> q.maxHp >> q.money) {
+                q.reverse = lim(q.reverse, 0.f, 10.f);
+                q.immune = lim(q.immune, 0.f, 30.f);
+                q.slowT = lim(q.slowT, 0.f, 10.f);
+                q.slowK = lim(q.slowK, 0.f, .9f);
+                q.maxHp = lim(q.maxHp, 1.f, 1e8f);
+                q.money = lim(q.money, 0, 99999);
+                _enemies.back().restore(q);
+            }
+        }
     }
+    // Bo loai quai la khoi hang doi ma khong lam lech so con da ra.
+    for (int i = (int)_spawnQueue.size() - 1; i >= 0; --i) {
+        if (_spawnQueue[i] < 0) {
+            _spawnQueue.erase(_spawnQueue.begin() + i);
+            if (i < _enemiesSpawnedThisWave) {
+                --_enemiesSpawnedThisWave;
+            }
+        }
+    }
+    capLives();
+    _totalWaves = totalWavesForCurrentMap();
+    _pendingWaveNumber = !_waveInProgress && !_pendingWaveQueue.empty() ? _currentWave + 1 : -1;
+    if (_waveInProgress) {
+        _inIntermission = false;
+    }
+    if (_currentWave > 0) {
+        _levelIsActive = _instructionsDismissed = true;
+    }
+    if (_waveInProgress && _spawnQueue.empty() && _enemies.empty()) {
+        buildWaveComposition(); // ban luu rat cu khong co hang doi
+    }
+    _enemiesPerWave = (int)_spawnQueue.size();
+    _enemiesSpawnedThisWave = std::min(_enemiesSpawnedThisWave, _enemiesPerWave);
+    _currentWaveEnemyTypeIndex = _spawnQueue.empty() ? -1 : _spawnQueue.front();
+    if (_event == EV_FOG && _waveInProgress) {
+        for (auto& t : _towers) {
+            t->rangeK = .85f;
+        }
+    }
+    refreshHarmony();
+    return true;
 }

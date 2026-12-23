@@ -4,6 +4,7 @@
 #include <map>
 #include <string>
 #include "cpoint.h"
+#include <algorithm>
 
 // Forward-declare cgame và EnemyType để tránh include vòng lặp
 class cgame;
@@ -32,13 +33,75 @@ public:
     // every health bar afterwards. Drawing each enemy's bar right after its
     // own sprite meant a bar could be painted over the enemy standing in
     // front of it, and hidden behind the one behind it.
-    void render(sf::RenderWindow& window);
-    void renderHealthBar(sf::RenderWindow& window);
+    void render(sf::RenderTarget& window);
+    void renderHealthBar(sf::RenderTarget& window);
     float getRenderDepth() const;
     bool isAlive() const;
     // Armour subtracts a flat amount from every hit, so a few heavy shots beat
     // many light ones. ignoreArmour is used by the player ability.
     bool takeDamage(int damage, bool ignoreArmour = false);
+
+    // Huong trung don: tru dung truoc mat quai bi giap truoc chan, ban vao lung thi gap giap lung.
+    enum Zone { FRONT, SIDE_ZONE, BACK };
+
+    Zone zoneFrom(const sf::Vector2f& source) const;
+
+    int armourAt(Zone z) const { return z == FRONT ? _armour : z == BACK ? _armourBack : (_armour + _armourBack) / 2; }
+
+    // Hoi Chuong: di nguoc lai trong 'seconds'. false = mien chuong.
+    bool ring(float seconds);
+
+    bool isReversed() const { return _reverse > 0; }
+
+    void slow(float factor, float seconds) {
+        if (factor >= _slowK || _slowT <= 0) {
+            _slowK = factor;
+        }
+        _slowT = std::max(_slowT, seconds);
+    }
+
+    bool isSlowed() const { return _slowT > 0; }
+
+    void heal(float hp);
+
+    void flash() { _flash = .09f; }
+
+    // Trang thai chieu, luu cung ban luu.
+    struct State {
+        float travelled, reverse, immune, slowT, slowK, skill, maxHp;
+        int money;
+    };
+
+    State state() const {
+        return { _travelled, _reverse, _immune, _slowT, _slowK, skill, (float)_maxHealth, _moneyValue };
+    }
+
+    void restore(const State& s);
+
+    float reversedFor() const { return _reverseMax - _reverse; }
+
+    bool isFlying() const { return _flying; }
+
+    int getKind() const { return _kind; }
+
+    float travelled() const { return _travelled; }
+
+    void setTravelled(float d);
+
+    float getMaxHealth() const { return (float)_maxHealth; }
+
+    sf::Vector2f heading() const { return _heading; }
+
+    float pace() const { return _speed * 2.f; }
+
+    // Giua thanh mau tren dau; chu bay dat phia tren moc nay.
+    float barY() const;
+
+    float hitRadius() const { return _big ? 38.f : 22.f; }
+
+    sf::Vector2f bodyCentre() const { return _currentPosition.toVector2f() + sf::Vector2f(0, _flying ? -22.f : 2.f); }
+
+    float skill = 0; // dong ho ky nang rieng (hoi mau, dam dat)
     int getArmour() const;
     int getLivesCost() const;
     const std::string& getName() const;
@@ -60,6 +123,11 @@ public:
     void setPathIndex(int newPathIndex);
 
 private:
+    std::vector<float> _cum; // quang duong cong don toi tung diem re
+    float _travelled = 0, _reverse = 0, _reverseMax = 0, _immune = 0, _slowT = 0, _slowK = 0, _flash = 0;
+    int _armourBack = 0, _kind = 0;
+    bool _flying = false, _bellProof = false, _big = false;
+    sf::Vector2f _heading{ 1, 0 };
     void updateMovement(sf::Time deltaTime);
     void setAnimation(EnemyState state, MovementDirection direction);
     void applyDirectionalFlip(const sf::Vector2f& directionVec);

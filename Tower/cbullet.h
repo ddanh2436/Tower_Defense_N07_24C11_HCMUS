@@ -5,6 +5,7 @@
 #include "cpoint.h"
 #include <SFML/Graphics.hpp>
 #include <string>
+#include <vector>
 
 class cbullet {
 private:
@@ -23,11 +24,20 @@ private:
     float _splashRadius;    // 0 for single target, > 0 for area damage.
 
 public:
+    enum Kind { ARROW, SHELL, ICE, BOLT };
+
+    Kind kind = ARROW;
+    sf::Vector2f origin, last, trail; // trail: diem cuoi da ve vet
+    int pierce = 0;
+    std::vector<int> hits;
+    float slowK = 0, slowT = 0;
+
+    sf::Vector2f dir() const { return _speed > 0 ? _velocity / _speed : sf::Vector2f(1, 0); }
     cbullet(const std::string& texturePath, const cpoint& startPosition, const sf::Vector2f& targetDirection,
         float speed, int damage, int targetId = -1, float splashRadius = 0.f);
 
     void update(sf::Time deltaTime);
-    void render(sf::RenderWindow& window);
+    void render(sf::RenderTarget& window);
 
     // Re-aims the shot at its target's current position. Called by the game
     // each frame while the target is still alive, so shots track a moving

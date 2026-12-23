@@ -1,4 +1,6 @@
-MAP_1,Suburban,data/map1.txt
-MAP_2,City,data/map2.txt
-MAP_3,Countryside,data/map3.txt
-MAP_4,Mansion,data/map4.txt
+MAP_1,Ngoại Ô,data/map1.txt
+MAP_2,Thị Trấn,data/map2.txt
+MAP_3,Đồng Quê,data/map3.txt
+MAP_4,Dinh Thự,data/map4.txt
+MAP_5,Rừng Sương,data/map5.txt
+MAP_6,Đỉnh Tuyết,data/map6.txt

@@ -20,6 +20,20 @@ layout
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 22 5 3 24 2 3 24
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 endlayout
+background assets/new/bg_fields.png
+ambient a2b0c4
+fog c4d4e0 40
+soil 69955e
+weather rain
+light 1574 441 90 ffc870
+light 1613 507 90 ffc870
+light 81 767 80 ffc870
+light 159 767 80 ffc870
+light 161 706 80 ffc870
+light 1740 536 210 ffc061
+light 248 780 210 ffc061
+light 1906 722 210 ffc061
+light 44 116 210 ffc061
 decorations
 addPointer4At 2 0
 addCamp4At 1 6

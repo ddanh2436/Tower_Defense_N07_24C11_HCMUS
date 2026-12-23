@@ -34,9 +34,15 @@ struct TowerLevelData {
     float bulletSpeed = 0.0f;
     std::string bulletTexturePath;
     float splashRadius = 0.0f; // > 0 makes the shot damage everything in a blast radius.
+    float slowK = 0.0f, slowT = 0.0f; // Bang: ti le lam cham, so giay
+    int count = 0;                    // Set: so lan nhay; No: so quai xuyen
+    float muzzleY = -30.0f;           // diem ban so voi tam o
 };
 
+struct Harness;
 class cbasictower {
+    friend struct ::Harness;
+
 public:
     enum State {
         CONSTRUCTING,
@@ -49,8 +55,22 @@ public:
     virtual ~cbasictower() = default;
 
     virtual void update(sf::Time deltaTime, std::vector<cenemy>& enemies, std::vector<cbullet>& gameBullets);
-    virtual void render(sf::RenderWindow& window);
+    virtual void render(sf::RenderTarget& window);
 
+    enum Aim { FIRST, LAST, STRONG, CLOSE, AIM_COUNT };
+
+    int aim = FIRST;
+    float harm = 1;
+
+    int damage() const { return int(_currentLevelData.damage * harm + .5f); } // Hoa am
+
+    float stun = 0, haste = 0, rangeK = 1; // bi dam dat / duoc Ngan Dai / su kien suong
+
+    float range() const { return _currentLevelData.range * rangeK; }
+
+    sf::Vector2f muzzle() const { return _position.toVector2f() + sf::Vector2f(0, _currentLevelData.muzzleY); }
+
+    virtual bool hitsAir() const { return _typeId != "CannonTower"; }
     // Public getters and setters
     const TowerLevelData& getCurrentLevelData() const { return _currentLevelData; }
     sf::Vector2f getPosition() const;
@@ -72,8 +92,14 @@ public:
     // from a save file, so its sell value matches what the player paid.
     void restoreInvestment(int totalCost) { _totalCostInvested = totalCost; }
 
+    int invested() const { return _totalCostInvested; }
+    // Cho ban luu: tru vua bam ban thi da nhan vang, tru vua bam nang cap thi da tra vang.
+    bool isSold() const { return _currentState == State::SELLING; }
+    int paidLevel() const { return _pendingUpgradeData ? _pendingUpgradeData->level : _level; }
+
 protected:
-    cbasictower(cgame* game, const std::string& typeId, const TowerLevelData& initialLevelData, const cpoint& position, int id);
+    cbasictower(cgame* game, const std::string& typeId, const TowerLevelData& initialLevelData, const cpoint& position,
+                int id);
 
     virtual void fireBullet(std::vector<cbullet>& gameBullets, cenemy* target);
 
