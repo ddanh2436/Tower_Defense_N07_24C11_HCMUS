@@ -193,18 +193,15 @@ int scr::askName(RT& t, const In& in, sf::String& name, long score) {
 }
 
 static const char* const PAGE_NAME[] = { "Vương Quốc", "Ngoài Biên Ải" }; // theo MapDef::page
+static const char* const PAGE_LINK[] = { "< Màn 1-6: Vương Quốc", "Màn 7-10: Ngoài Biên Ải >" }; // nut sang trang do
 
 int scr::maps(RT& t, const In& in, const std::vector<MapInfo>& m, const cgame& g, MapSel& s) {
     const int n = (int)m.size();
     s.cur = std::max(0, std::min(n - 1, s.cur));
     const int page = mapDef(m[s.cur].id).page;
     int pages = 1;
-    int got[2] = {}, all[2] = {}; // sao tung trang
     for (auto& q : m) {
-        const int k = mapDef(q.id).page;
-        pages = std::max(pages, k + 1);
-        got[k] += progress().stars.count(q.id) ? progress().stars.at(q.id) : 0;
-        all[k] += 3;
+        pages = std::max(pages, mapDef(q.id).page + 1);
     }
     Progress& pr = progress();
     backdrop(t, page ? "assets/new/bg_outpost.png" : "assets/mapSelectingScreen.png", page ? C(120, 104, 120) : C::White);
@@ -358,9 +355,7 @@ int scr::maps(RT& t, const In& in, const std::vector<MapInfo>& m, const cgame& g
         out = 3;
     }
     const int to = (page + 1) % pages;
-    if (pages > 1 && button(t, in, { 536, 976, 480, 80 },
-                            std::string(PAGE_NAME[to]) + "  " + std::to_string(got[to]) + "/" + std::to_string(all[to]),
-                            I_STAR, PRIMARY, true, false, 40)) {
+    if (pages > 1 && button(t, in, { 536, 976, 480, 80 }, PAGE_LINK[to], I_NONE, PRIMARY, true, false, 40)) {
         for (int i = n - 1; i >= 0; --i) { // map dau cua trang kia
             s.cur = mapDef(m[i].id).page == to ? i : s.cur;
         }
