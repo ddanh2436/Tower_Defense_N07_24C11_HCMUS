@@ -1,10 +1,15 @@
 #pragma once
-// Tien trinh ngoai tran: sao, manh dong, nang cap, quai da gap. Luu o data/progress.txt.
+// Tien trinh ngoai tran: sao, vuong mien, manh dong, nang cap, quai da gap. Luu o data/progress.txt.
 #include <map>
 #include <set>
 #include <string>
 
 enum Up { UP_GOLD, UP_LIVES, UP_SELL, UP_BACK, UP_RADIUS, UP_AM, UP_FIRE, UP_EARLY, UP_COUNT };
+
+// Che do choi. So thu tu duoc ghi vao ban luu va bang diem: chi them vao cuoi.
+enum Mode { CAMPAIGN, ENDLESS, HARD, MODE_COUNT };
+
+extern const char* const MODE_NAME[MODE_COUNT];
 
 struct UpInfo {
     const char* name;
@@ -21,6 +26,7 @@ struct Progress {
     int up[UP_COUNT] = {};
     std::map<std::string, int> stars, best; // sao tung map, dot vo tan xa nhat
     std::set<int> seen;
+    std::set<std::string> crowns; // map da thang o Thu thach
     bool reduceFx = false;
 
     int val(int u) const { return UPS[u].v[up[u]]; }
@@ -53,7 +59,11 @@ struct Progress {
         return s;
     }
 
+    // Thu thach cua mot map mo khi map do du 3 sao o Chien dich.
+    bool hardOpen(const std::string& map) const { return stars.count(map) && stars.at(map) >= 3; }
+
     int reward(const std::string& map, int newStars); // tra ve so manh vua nhan
+    int rewardHard(const std::string& map);           // thang Thu thach: khong dung toi sao
     void load();
     void save() const;
     std::string file = "data/progress.txt";

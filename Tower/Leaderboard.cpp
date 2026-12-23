@@ -1,4 +1,5 @@
 ﻿#include "Leaderboard.h"
+#include "meta.h"
 #include <fstream>
 #include <iostream>
 #include <algorithm>
@@ -9,8 +10,8 @@ Leaderboard::Leaderboard(const std::string& file) : _file(file) {
     loadFromFile(_file);
 }
 
-void Leaderboard::addScore(const std::string& playerName, long score, int enemies, float time) {
-    _scores.push_back({ playerName, score, enemies, time });
+void Leaderboard::addScore(const std::string& playerName, long score, int enemies, float time, int mode) {
+    _scores.push_back({ playerName, score, enemies, time, mode });
     sortScores();
     if (_scores.size() > _maxEntries) {
         _scores.resize(_maxEntries);
@@ -37,7 +38,15 @@ void Leaderboard::loadFromFile(const std::string& filename) {
             name.erase(0, 1);
         }
 
-        _scores.push_back({ name, score, enemies, time });
+        // Che do khac Chien dich ghi sau ten, cach mot dau tab (o nhap ten khong go duoc tab). Tep cu khong co.
+        int mode = CAMPAIGN;
+        const size_t tab = name.find('\t');
+        if (tab != std::string::npos) {
+            std::stringstream(name.substr(tab)) >> mode;
+            mode = mode > CAMPAIGN && mode < MODE_COUNT ? mode : CAMPAIGN;
+            name.erase(tab);
+        }
+        _scores.push_back({ name, score, enemies, time, mode });
     }
 
     sortScores();
@@ -53,8 +62,11 @@ void Leaderboard::saveToFile(const std::string& filename) const {
         return;
     }
     for (const auto& entry : _scores) {
-        file << entry.score << " " << entry.enemiesDefeated << " " << entry.timeTaken << " " << entry.playerName
-             << std::endl;
+        file << entry.score << " " << entry.enemiesDefeated << " " << entry.timeTaken << " " << entry.playerName;
+        if (entry.mode != CAMPAIGN) {
+            file << '\t' << entry.mode;
+        }
+        file << std::endl;
     }
     std::cout << "Leaderboard data successfully saved to " << filename << std::endl;
 }

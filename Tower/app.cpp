@@ -99,7 +99,7 @@ static GameState runGame(sf::RenderWindow& window, cgame& game, Leaderboard& lea
             if (game.hasWon()) {
                 SoundManager::playVictoryMusic();
                 leaderboard.addScore(showNameInput(window, game), game.calculateScore(), game.getEnemiesDefeated(),
-                                     game.getLevelTime().asSeconds());
+                                     game.getLevelTime().asSeconds(), game.mode());
             }
             for (;;) {
                 const int r = showFinish(window, game, shards);
@@ -117,7 +117,7 @@ static GameState runGame(sf::RenderWindow& window, cgame& game, Leaderboard& lea
         }
         if (game.isPaused() || closing) {
             SoundManager::pauseBackgroundMusic();
-            GameState r = closing ? GameState::ConfirmExit : showPauseMenu(window);
+            GameState r = closing ? GameState::ConfirmExit : showPauseMenu(window, game.mode());
             if (r == GameState::Restarting) {
                 game.setPaused(false);
                 return r;
@@ -149,7 +149,7 @@ void runApp(sf::RenderWindow& window, const std::vector<MapInfo>& maps, cgame& g
     Leaderboard leaderboard(scoreFile);
     GameState state = GameState::ShowingMenu;
     std::string mapId;
-    bool endless = false;
+    int mode = CAMPAIGN;
     auto find = [&](const std::string& id) {
         return std::find_if(maps.begin(), maps.end(), [&](const MapInfo& m) { return m.id == id; });
     };
@@ -159,7 +159,7 @@ void runApp(sf::RenderWindow& window, const std::vector<MapInfo>& maps, cgame& g
             return false;
         }
         mapId = id;
-        game.setEndless(endless);
+        game.setMode(mode);
         game.loadMap(it->id, it->dataFile);
         return true;
     };
@@ -171,7 +171,7 @@ void runApp(sf::RenderWindow& window, const std::vector<MapInfo>& maps, cgame& g
         }
         switch (state) {
         case GameState::ShowingMapSelection: {
-            const std::string id = showMapSelectionScreen(window, maps, game, endless);
+            const std::string id = showMapSelectionScreen(window, maps, game, mode);
             mapId = id;
             state = !window.isOpen() ? GameState::Exiting : id.empty() ? GameState::ShowingMenu : GameState::Playing;
             break;
@@ -182,6 +182,9 @@ void runApp(sf::RenderWindow& window, const std::vector<MapInfo>& maps, cgame& g
                 it = maps.begin();
             }
             mapId = it == maps.end() ? "" : it->id;
+            if (mode == HARD && !progress().hardOpen(mapId)) {
+                mode = CAMPAIGN;
+            }
             state = GameState::Playing;
             break;
         }
@@ -191,9 +194,9 @@ void runApp(sf::RenderWindow& window, const std::vector<MapInfo>& maps, cgame& g
             break;
         case GameState::LoadingGame: {
             cgame::SaveInfo s;
-            endless = false;
+            mode = CAMPAIGN;
             state = cgame::peekSave(saveFile, s) && open(s.map) && game.loadGame(saveFile)
-                        ? (endless = game.isEndless(), runGame(window, game, leaderboard, saveFile))
+                        ? (mode = game.mode(), runGame(window, game, leaderboard, saveFile))
                         : GameState::ShowingMenu;
             break;
         }
@@ -218,7 +221,8 @@ void runApp(sf::RenderWindow& window, const std::vector<MapInfo>& maps, cgame& g
             if (cgame::peekSave(saveFile, s)) {
                 const auto it = find(s.map);
                 if (it != maps.end()) {
-                    label = it->name + ", đợt " + std::to_string(std::max(1, s.wave));
+                    label = it->name + (s.mode == CAMPAIGN ? "" : std::string(", ") + MODE_NAME[s.mode]) + ", đợt " +
+                            std::to_string(std::max(1, s.wave));
                 }
             }
             state = showMenu(window, label);

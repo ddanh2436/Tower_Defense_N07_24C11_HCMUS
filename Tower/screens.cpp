@@ -89,14 +89,14 @@ int scr::scores(RT& t, const In& in, const std::vector<ScoreEntry>& s) {
     header(t, "Bảng xếp hạng", I_STAR);
     const F r(160, 160, 1600, 776);
     panel(t, r, C(24, 28, 58, 240));
-    static const char* H[] = { "Hạng", "Tên", "Điểm", "Quái hạ", "Thời gian" };
-    static const float X[] = { 220, 400, 1060, 1350, 1710 };
-    for (int k = 0; k < 5; ++k) {
-        text(t, H[k], X[k], 206, 36, DIM, k < 2 ? L : R);
+    static const char* H[] = { "Hạng", "Tên", "Chế độ", "Điểm", "Quái hạ", "Thời gian" };
+    static const float X[] = { 220, 400, 700, 1100, 1370, 1710 };
+    for (int k = 0; k < 6; ++k) {
+        text(t, H[k], X[k], 206, 36, DIM, k < 3 ? L : R);
     }
     rect(t, { 200, 234, 1520, 2 }, C(222, 159, 71, 120));
     if (s.empty()) {
-        text(t, "Chưa có ai. Thắng một màn chiến dịch để ghi tên đầu tiên.", 960, 540, 44, CREAM, M);
+        text(t, "Chưa có ai. Thắng một màn để ghi tên đầu tiên.", 960, 540, 44, CREAM, M);
     }
     for (size_t i = 0; i < s.size() && i < 10; ++i) {
         const float y = 272 + i * 66;
@@ -109,8 +109,12 @@ int scr::scores(RT& t, const In& in, const std::vector<ScoreEntry>& s) {
         }
         text(t, std::to_string(i + 1), 290, y, 40, c, R);
         text(t, s[i].playerName, 400, y, 42, c);
-        text(t, std::to_string(s[i].score), 1060, y, 42, c, R);
-        text(t, std::to_string(s[i].enemiesDefeated), 1350, y, 40, CREAM, R);
+        text(t, MODE_NAME[s[i].mode], 700, y, 36, s[i].mode == CAMPAIGN ? DIM : YELLOW);
+        if (s[i].mode != CAMPAIGN) {
+            icon(t, s[i].mode == HARD ? I_CROWN : I_INFINITY, 672, y, 1.5f);
+        }
+        text(t, std::to_string(s[i].score), 1100, y, 42, c, R);
+        text(t, std::to_string(s[i].enemiesDefeated), 1370, y, 40, CREAM, R);
         const int sec = int(s[i].timeTaken);
         text(t, std::to_string(sec / 60) + " phút " + std::to_string(sec % 60) + " giây", 1710, y, 36, CREAM, R);
     }
@@ -222,6 +226,9 @@ int scr::maps(RT& t, const In& in, const std::vector<MapInfo>& m, const cgame& g
         for (int k = 0; k < 3; ++k) {
             icon(t, k < st ? I_STAR : I_STAR0, P[i].x + (k - 1) * 34, P[i].y - 66, 1.4f);
         }
+        if (pr.crowns.count(m[i].id)) {
+            icon(t, I_CROWN, P[i].x, P[i].y - 104, 2);
+        }
     }
     if (key(in, sf::Keyboard::Right) || key(in, sf::Keyboard::Down)) {
         s.cur = (s.cur + 1) % n;
@@ -231,55 +238,72 @@ int scr::maps(RT& t, const In& in, const std::vector<MapInfo>& m, const cgame& g
     }
     // Bang ben phai: thong tin vung dang chon.
     const MapInfo& mi = m[s.cur];
+    const bool open = pr.hardOpen(mi.id);
+    if (s.mode == HARD && !open) {
+        s.mode = CAMPAIGN; // vua doi sang map con khoa
+    }
     const F p(1372, 20, 524, 1040);
     panel(t, p, C(24, 28, 58, 244));
     const float x = p.left + 24, W = p.width - 48;
-    panel(t, { x, 44, W, 286 }, INK);
+    panel(t, { x, 44, W, 246 }, INK);
     static const char* TH[] = { "assets/new/thumb_map1.png", "assets/new/thumb_map2.png", "assets/new/thumb_map3.png",
                                 "assets/new/thumb_map4.png", "assets/new/thumb_mist.png", "assets/new/thumb_snow.png" };
-    sprite(t, TH[s.cur], { 0, 32, 230, 136 }, x + W / 2, 186, 2);
-    text(t, mi.name, x, 370, 60, YELLOW);
+    sprite(t, TH[s.cur], { 0, 42, 230, 116 }, x + W / 2, 166, 2);
+    text(t, mi.name, x, 330, 60, YELLOW);
     const int st = pr.stars.count(mi.id) ? pr.stars.at(mi.id) : 0;
     for (int k = 0; k < 3; ++k) {
-        icon(t, k < st ? I_STAR : I_STAR0, x + W - 110 + k * 46, 368, 2);
+        icon(t, k < st ? I_STAR : I_STAR0, x + W - 110 + k * 46, 328, 2);
+    }
+    if (pr.crowns.count(mi.id)) {
+        icon(t, I_CROWN, x + W - 160, 328, 2);
     }
     static const char* D[] = { "Ngoại ô yên ả, đường gấp khúc ngắn. Hợp để học cách bắn vào lưng.",
-                               "Phố dài nhất chiến dịch. Lính Khiên lần đầu xuất hiện.",
-                               "Đường bậc thang qua ruộng. Coi chừng Ốc Thạch.",
-                               "Hai nhánh đường, mũi tên báo trước nhánh của đợt kế.",
+                               "Phố lên đèn lúc hoàng hôn, đường dài nhất chiến dịch. Lính Khiên lần đầu xuất hiện.",
+                               "Mưa trên ruộng bậc thang, đường bùn đổ dốc. Coi chừng Ốc Thạch.",
+                               "Vườn dinh thự đêm trăng. Hai nhánh đường, mũi tên báo trước nhánh của đợt kế.",
                                "Rừng thu trong sương đêm. Dơi Nến bay thẳng qua đầu Pháo.",
                                "Đường tự cắt nhau trong tuyết. Gõ chuông đúng chỗ thì trúng cả hai lần." };
-    para(t, D[s.cur], x, 408, 32, W, CREAM);
-    text(t, "Quái ở đây", x, 532, 30, DIM);
+    para(t, D[s.cur], x, 368, 32, W, CREAM);
+    text(t, "Quái ở đây", x, 492, 30, DIM);
     std::vector<int> es;
     cgame::unlockMapEnemies(mi.id, es);
     for (size_t i = 0; i < es.size() && i < 10; ++i) {
         const auto& e = g.enemyTypes()[es[i]];
         const bool seen = pr.seen.count(es[i]);
-        const float cx = x + 46 + (i % 5) * 96, cy = 584 + (i / 5) * 84;
+        const float cx = x + 46 + (i % 5) * 96, cy = 544 + (i / 5) * 84;
         rect(t, { cx - 42, cy - 38, 84, 76 }, NAVY2);
         const bool big = e.frameSize.x > 48;
         sprite(t, e.texturePaths.at(WALKING).at(SIDE), big ? sf::IntRect(8, 6, 80, 72) : sf::IntRect(0, 0, 48, 48), cx,
                cy, big ? 1 : 2, seen ? C::White : C(10, 12, 32));
     }
-    text(t, "Chế độ", x, 734, 30, DIM);
-    if (button(t, in, { x, 756, W / 2 - 6, 72 }, "Chiến dịch", I_NONE, NORMAL, true, !s.endless, 36)) {
-        s.endless = false;
+    text(t, "Chế độ", x, 694, 30, DIM);
+    if (button(t, in, { x, 712, W / 2 - 6, 70 }, MODE_NAME[CAMPAIGN], I_NONE, NORMAL, true, s.mode == CAMPAIGN, 36)) {
+        s.mode = CAMPAIGN;
     }
-    if (button(t, in, { x + W / 2 + 6, 756, W / 2 - 6, 72 }, "Vô tận", I_INFINITY, NORMAL, true, s.endless, 36)) {
-        s.endless = true;
+    if (button(t, in, { x + W / 2 + 6, 712, W / 2 - 6, 70 }, MODE_NAME[ENDLESS], I_INFINITY, NORMAL, true,
+               s.mode == ENDLESS, 36)) {
+        s.mode = ENDLESS;
+    }
+    const F hr(x, 790, W, 70);
+    if (button(t, in, hr, MODE_NAME[HARD], open ? I_CROWN : I_LOCK, NORMAL, open, s.mode == HARD, 36)) {
+        s.mode = HARD;
     }
     const int best = pr.best.count(mi.id) ? pr.best.at(mi.id) : 0;
-    text(t,
-         s.endless ? (best ? "Xa nhất: đợt " + std::to_string(best) : "Chưa có kỷ lục. Mỗi đợt được 2 mảnh đồng.")
-                   : "Thắng lần đầu +20 mảnh, mỗi sao +10.",
-         x, 862, 28, CREAM);
+    const bool why = !open && hr.contains(in.m); // re hay bam vao nut khoa deu thay ly do
+    para(t,
+         why              ? "Cần 3 sao ở màn này để mở Thử thách. Hiện có " + std::to_string(st) + " sao."
+         : s.mode == HARD ? "Quái trâu hơn. Tối đa 5 mạng, kể cả khi có Tường Dày. Gọi đợt sớm được vàng gấp đôi. " +
+                                (pr.crowns.count(mi.id) ? std::string("Thắng +12 mảnh.") : "Thắng lần đầu +40 mảnh.")
+         : s.mode == ENDLESS
+             ? (best ? "Xa nhất: đợt " + std::to_string(best) + ". " : std::string("Chưa có kỷ lục. ")) +
+                   "Mỗi đợt được 2 mảnh đồng."
+             : "Thắng lần đầu +20 mảnh, mỗi sao +10.",
+         x, 870, 28, W, why ? YELLOW : CREAM);
     int out = 0;
-    if (button(t, in, { x, 896, W, 92 }, "Vào trận", I_PLAY, PRIMARY, true, false, 56) ||
+    if (button(t, in, { x, 966, W, 78 }, "Vào trận (Enter)", I_PLAY, PRIMARY, true, false, 48) ||
         key(in, sf::Keyboard::Return)) {
         out = 1;
     }
-    text(t, "Enter", x + W / 2, 1018, 28, DIM, M);
     if (button(t, in, { 24, 976, 240, 80 }, "Quay lại", I_NONE) || key(in, sf::Keyboard::Escape)) {
         out = 2;
     }
@@ -499,17 +523,21 @@ int scr::list(RT& t, const In& in, const std::string& title, const std::vector<s
 }
 
 int scr::finish(RT& t, const In& in, const cgame& g, int shards, float tm, int& cur) {
-    const bool win = g.hasWon(), en = g.isEndless();
+    const bool win = g.hasWon(), en = g.mode() == ENDLESS, hard = g.mode() == HARD;
     modal();
     rect(t, { 0, 0, 1920, 1080 }, C(8, 10, 30, sf::Uint8(std::min(1.f, tm * 3) * 175)));
     const F r(500, 130, 920, 850);
     panel(t, r, C(24, 28, 58, 250), win ? YELLOW : en ? GOLD : RED);
     text(t,
-         win  ? "Chiến thắng!"
-         : en ? "Dừng ở đợt " + std::to_string(g.getWave())
-              : "Chuông đã tắt",
+         win    ? hard ? "Vượt Thử thách!" : "Chiến thắng!"
+         : en   ? "Dừng ở đợt " + std::to_string(g.getWave())
+         : hard ? "Thua Thử thách"
+                : "Chuông đã tắt",
          960, 212, 100, win || en ? YELLOW : RED, M);
-    if (win) {
+    if (win && hard) {
+        icon(t, I_CROWN, 960, 344, 6); // sao la cua Chien dich, Thu thach chi co vuong mien
+    }
+    else if (win) {
         for (int i = 0; i < 3; ++i) {
             const float k = std::max(0.f, std::min(1.f, (tm - .3f - i * .3f) * 4));
             icon(t, I_STAR0, 960 + (i - 1) * 150, 344 - (i == 1) * 14, 6);
@@ -675,7 +703,7 @@ std::string showNameInput(sf::RenderWindow& w, cgame& g) {
     return name.isEmpty() ? "Người chơi" : std::string(u.begin(), u.end());
 }
 
-std::string showMapSelectionScreen(sf::RenderWindow& w, const std::vector<MapInfo>& m, const cgame& g, bool& endless) {
+std::string showMapSelectionScreen(sf::RenderWindow& w, const std::vector<MapInfo>& m, const cgame& g, int& mode) {
     static scr::MapSel s;
     for (;;) {
         const int r = scr::run(w, "maps", [&](In& i) { return scr::maps(w, i, m, g, s); });
@@ -685,7 +713,7 @@ std::string showMapSelectionScreen(sf::RenderWindow& w, const std::vector<MapInf
             }
             continue;
         }
-        endless = s.endless;
+        mode = s.mode;
         return r == 1 ? m[s.cur].id : "";
     }
 }
@@ -706,8 +734,9 @@ static int overlay(sf::RenderWindow& w, const char* id, const std::string& title
     });
 }
 
-GameState showPauseMenu(sf::RenderWindow& w) {
-    const int r = overlay(w, "pause", "Tạm dừng", { "Chơi tiếp", "Chơi lại màn này", "Thoát ra menu" });
+GameState showPauseMenu(sf::RenderWindow& w, int mode) {
+    const int r = overlay(w, "pause", mode == CAMPAIGN ? "Tạm dừng" : MODE_NAME[mode] + std::string(": tạm dừng"),
+                          { "Chơi tiếp", "Chơi lại màn này", "Thoát ra menu" });
     return r == 2 ? GameState::Restarting : r == 3 || r < 0 ? GameState::ConfirmExit : GameState::Playing;
 }
 

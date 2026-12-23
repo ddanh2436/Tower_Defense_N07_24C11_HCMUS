@@ -119,8 +119,9 @@ void cgame::renderHud(sf::RenderWindow& w) {
 void cgame::hudStats(sf::RenderTarget& t) {
     const float hs = _heartShake > 0 ? std::sin(_heartShake * 70) * 7 : 0,
                 gs = _goldShake > 0 ? std::sin(_goldShake * 70) * 8 : 0;
-    _hud.push_back({ 16, 16, 428, 136 });
-    panel(t, { 16, 16, 428, 136 }, _goldShake > 0 ? C(70, 28, 50) : NAVY, _goldShake > 0 || _leakT > 0 ? RED : GOLD);
+    const F box(16, 16, 428, _mode == HARD ? 164.f : 136.f); // van trong vung khong xay duoc (canBuildAt)
+    _hud.push_back(box);
+    panel(t, box, _goldShake > 0 ? C(70, 28, 50) : NAVY, _goldShake > 0 || _leakT > 0 ? RED : GOLD);
     icon(t, I_HEART, 58 + hs, 56, 2);
     const float lr = _maxLives ? float(_lives) / _maxLives : 0;
     const float lw = text(t, std::to_string(_lives), 90 + hs, 56, 48, lr > .5f ? WHITE : lr > .25f ? YELLOW : RED);
@@ -131,10 +132,14 @@ void cgame::hudStats(sf::RenderTarget& t) {
     icon(t, I_SKULL, 58, 119, 1.5f);
     const float ww = text(t,
                           "Đợt " + (_currentWave ? std::to_string(_currentWave) : std::string("-")) +
-                              (_endless ? "" : "/" + std::to_string(_totalWaves)),
+                              (_mode == ENDLESS ? "" : "/" + std::to_string(_totalWaves)),
                           90, 119, 40, CYAN);
-    if (_endless) {
+    if (_mode == ENDLESS) {
         icon(t, I_INFINITY, 90 + ww + 28, 119, 1.5f);
+    }
+    if (_mode == HARD) {
+        icon(t, I_CROWN, 58, 152, 1);
+        text(t, "Thử thách, gọi đợt sớm vàng ×2", 90, 152, 26, YELLOW);
     }
     if (_waveInProgress) {
         int n = _enemiesPerWave - _enemiesSpawnedThisWave;
@@ -568,7 +573,8 @@ void cgame::hudEvent(sf::RenderTarget& t) {
         text(t, e.name, r.left + 230, r.top + 236, 60, YELLOW, M);
         rect(t, { r.left + 28, r.top + 276, 404, 2 }, C(222, 159, 71, 120));
         icon(t, I_UP, r.left + 50, r.top + 316, 1.5f);
-        para(t, e.good, r.left + 80, r.top + 298, 34, 352, GREEN);
+        para(t, _mode == HARD && _eventChoices[i] == EV_MARKET ? "Nhận 3 mạng, tối đa 5" : e.good, r.left + 80,
+             r.top + 298, 34, 352, GREEN);
         icon(t, I_SKULL, r.left + 50, r.top + 384, 1.5f);
         para(t, e.bad, r.left + 80, r.top + 366, 34, 352, C(255, 150, 130));
         text(t, "phím " + std::to_string(i + 1), r.left + 230, r.top + 440, 28, DIM, M);
@@ -613,6 +619,11 @@ void cgame::hudHelp(sf::RenderTarget& t) {
         icon(t, W[i].ic, 514, y + 43, 2.5f);
         text(t, W[i].h, 582, y + 16, 40, CREAM);
         para(t, W[i].s, 582, y + 36, 30, 870, DIM);
+    }
+    if (_mode == HARD) {
+        panel(t, { 430, 836, 1060, 66 }, C(24, 28, 58, 246), YELLOW);
+        icon(t, I_CROWN, 476, 868, 1.5f);
+        text(t, "Thử thách: quái trâu hơn, tối đa 5 mạng, gọi đợt sớm được vàng gấp đôi.", 506, 868, 32, CREAM);
     }
     if (std::fmod(_time, 1.2f) < .8f) {
         text(t, "Bấm chuột để đóng", 960, 786, 36, GREEN, M);

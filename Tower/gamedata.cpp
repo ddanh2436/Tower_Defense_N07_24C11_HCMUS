@@ -369,14 +369,17 @@ int cgame::fireDamage() const {
 }
 
 float cgame::hpScale(int w) const {
-    static const float M[] = { 1.4f, 2.f, 2.7f, .77f, 1.99f, 2.65f };
+    static const float M[] = { 1.4f, 2.f, 2.2f, .84f, 2.f, 2.64f };
+    static const float HARD_K[] = { 1.18f, 1.75f, 1.12f, 1.07f, 1.22f, 1.28f }; // Thu thach
+    const int map = _currentMapId.back() - '1';
     // Vai dot dau nhe hon de kip dung tru.
-    const float m = 1 + (M[_currentMapId.back() - '1'] - 1) * std::min(1.f, .4f + .15f * w);
+    const float ramp = std::min(1.f, .4f + .15f * w);
+    const float m = (1 + (M[map] - 1) * ramp) * (_mode == HARD ? 1 + (HARD_K[map] - 1) * ramp : 1);
     return m * std::pow(1.22f, (float)std::min(w - 1, 9)) * std::pow(1.12f, (float)std::max(0, w - 10));
 }
 
 int cgame::totalWavesForCurrentMap() const {
-    return _endless ? 9999 : _currentMapId >= "MAP_4" ? 10 : 8;
+    return _mode == ENDLESS ? 9999 : _currentMapId >= "MAP_4" ? 10 : 8;
 }
 
 using WaveDef = std::vector<std::pair<int, int>>; // (loai, so luong)
@@ -467,7 +470,7 @@ std::vector<int> cgame::makeWaveComposition(int w) {
         return q;
     }
     static const int order[] = { 0, 1, 3, 2, 4, 5, 6 };
-    const bool fin = w >= totalWavesForCurrentMap() || (_endless && w % 10 == 0);
+    const bool fin = w >= totalWavesForCurrentMap() || (_mode == ENDLESS && w % 10 == 0);
     const int n = std::max(1, std::min(7, w));
     std::uniform_int_distribution<int> dist(0, n - 1);
     const int total = fin ? 6 + w : 6 + w * 2;
@@ -485,6 +488,12 @@ std::vector<int> cgame::makeWaveComposition(int w) {
     if (guest >= 0 && w >= 3) {
         for (size_t i = 1; i + 1 < q.size(); i += 4) {
             q[i] = guest;
+        }
+        // Dong Que: hai dot cuoi them Ky Si, de suc ep nam o ca dam chu khong don het vao trum.
+        if (_currentMapId == "MAP_3" && w >= 7) {
+            for (size_t i = 3; i + 1 < q.size(); i += 3) {
+                q[i] = 6;
+            }
         }
     }
     return q;

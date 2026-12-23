@@ -1,7 +1,10 @@
 #pragma once
 // Hieu ung: hat, vong song, tia set, vet chay, rung, den. Khong dung anh ngoai tru dia sang tu sinh.
 #include <SFML/Graphics.hpp>
+#include <algorithm>
 #include <vector>
+
+struct Harness;
 
 class Fx {
 public:
@@ -82,7 +85,19 @@ public:
 
     size_t count() const { return _ps.size(); }
 
+    // Vet dan, duoi lua ra hat 60 lan moi giay tran, khong theo tan so man hinh. Moi buoc cap nhat nhieu nhat mot lan.
+    static bool tick(float& acc, float dt) {
+        acc = std::min(acc + dt, 2 / 60.f);
+        if (acc < 1 / 60.f - 1e-4f) {
+            return false;
+        }
+        acc -= 1 / 60.f;
+        return true;
+    }
+
 private:
+    friend struct Harness;
+
     struct P {
         V p, v;
         float life, max, s0, s1;
@@ -143,7 +158,7 @@ private:
     std::vector<Decal> _decals;
     std::vector<Flash> _flashes;
     std::vector<Bell> _bells;
-    float _shake = 0, _t = 0, _amb = 0;
+    float _shake = 0, _t = 0, _amb = 0, _puff = 0;
     void add(V p, V v, float life, float s0, float s1, C a, C b, float g = 0, float drag = 0, bool glow = false);
 
     void ring(V p, float r0, float r1, float d, C c, float w, bool top = true) {

@@ -19,23 +19,13 @@ static bool isPathTile(const MapTile& tile) {
     return tile.type == TileType::PATH || tile.type == TileType::START || tile.type == TileType::END;
 }
 
-// Hàm helper để tải texture
-static bool loadTextureSFML(sf::Texture& texture, const std::string& filename, bool smooth = false) {
-    sf::Image im;
-    const bool ok = TextureManager::loadImage(im, filename); // thieu tep: hinh thay the
-    texture.loadFromImage(im);
-    texture.setSmooth(smooth);
-    return ok;
-}
-
-cmap::cmap(const std::string& dataFilePath, const std::string& mapId) : _texturesLoaded(false) {
+cmap::cmap(const std::string& dataFilePath, const std::string& mapId) {
     CURRENT_TILE_SIZE = 60; 
 
-    loadTileTextures();
     loadMapFromTxtFile(dataFilePath, mapId);
     // Thieu anh nen (loadImage da ghi loi ra stderr): ve bang o vuong nhu cu, ban ngay, khong den, khong suong.
-    sf::Image bg;
-    if (!_bgPath.empty() && !TextureManager::loadImage(bg, _bgPath)) {
+    // Kho anh chi dat lap lai cho hinh thay the.
+    if (!_bgPath.empty() && TextureManager::getTexture(_bgPath).isRepeated()) {
         _bgPath.clear();
         lights.clear();
         night = false;
@@ -47,7 +37,6 @@ cmap::cmap(const std::string& dataFilePath, const std::string& mapId) : _texture
     buildDecorationMask();
     calculateEnemyPath(mapId);
 }
-
 
 void cmap::loadMapFromTxtFile(const std::string& filePath, const std::string& mapId) {
     std::ifstream file(filePath);
@@ -589,153 +578,7 @@ bool cmap::isDecorated(int row, int col) const {
     return _decoratedMask[row][col] != 0;
 }
 
-
-// Chép toàn bộ các hàm add...At và loadTileTextures của bạn vào đây.
-
-void cmap::loadTileTextures() {
-    _texturesLoaded = true;
-    if (!loadTextureSFML(_grassTexture, "assets/FieldsTile_38.jpg")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathDefaultTexture, "assets/FieldsTile_01.jpg")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle2_Texture, "assets/FieldsTile_02.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle3_Texture, "assets/FieldsTile_03.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle5_Texture, "assets/FieldsTile_05.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle6_Texture, "assets/FieldsTile_06.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle8_Texture, "assets/FieldsTile_08.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle13_Texture, "assets/FieldsTile_13.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle16_Texture, "assets/FieldsTile_16.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle17_Texture, "assets/FieldsTile_17.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle20_Texture, "assets/FieldsTile_20.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle21_Texture, "assets/FieldsTile_21.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle22_Texture, "assets/FieldsTile_22.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle24_Texture, "assets/FieldsTile_24.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle28_Texture, "assets/FieldsTile_28.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle29_Texture, "assets/FieldsTile_29.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle50_Texture, "assets/FieldsTile_50.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle56_Texture, "assets/FieldsTile_56.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pathStyle60_Texture, "assets/FieldsTile_60.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_bush_Texture, "assets/Bush_10.png")) _texturesLoaded = false;
-    // assets/Grass.png does not ship with the project, so this failed on every
-    // single map load. addGrassAt is unused by the map files anyway; point it
-    // at a real tuft texture so the code path is valid.
-    if (!loadTextureSFML(_grass_Texture, "assets/GrassOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_bush1_Texture, "assets/BushOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_bush2_Texture, "assets/BushOverlay_2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_bush3_Texture, "assets/BushOverlay_3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_bush4_Texture, "assets/BushOverlay_4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_bush5_Texture, "assets/BushOverlay_5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_bush6_Texture, "assets/BushOverlay_6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_grass1_Texture, "assets/GrassOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_grass2_Texture, "assets/GrassOverlay_2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_grass3_Texture, "assets/GrassOverlay_3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_tree1_Texture, "assets/Tree1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_tree2_Texture, "assets/Tree2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_shadow1_Texture, "assets/ShadowOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_shadow2_Texture, "assets/ShadowOverlay_2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_shadow3_Texture, "assets/ShadowOverlay_3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_shadow4_Texture, "assets/ShadowOverlay_4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_shadow5_Texture, "assets/ShadowOverlay_5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_shadow6_Texture, "assets/ShadowOverlay_6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_lamp1_Texture, "assets/Lamp1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_lamp2_Texture, "assets/Lamp2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_lamp3_Texture, "assets/Lamp3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_lamp4_Texture, "assets/Lamp4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_lamp5_Texture, "assets/Lamp5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_lamp6_Texture, "assets/Lamp6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_log1_Texture, "assets/Log1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_log2_Texture, "assets/Log2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_log3_Texture, "assets/Log3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_log4_Texture, "assets/Log4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_placeForTower1_Texture, "assets/StoneOverlay_8.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone1_Texture, "assets/StoneOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone2_Texture, "assets/StoneOverlay_2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone3_Texture, "assets/StoneOverlay_3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone4_Texture, "assets/StoneOverlay_4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone5_Texture, "assets/StoneOverlay_5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone6_Texture, "assets/StoneOverlay_6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone7_Texture, "assets/StoneOverlay_7.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone9_Texture, "assets/StoneOverlay_9.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone10_Texture, "assets/StoneOverlay_10.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone11_Texture, "assets/StoneOverlay_11.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone12_Texture, "assets/StoneOverlay_12.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone13_Texture, "assets/StoneOverlay_13.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone14_Texture, "assets/StoneOverlay_14.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone15_Texture, "assets/StoneOverlay_15.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_stone16_Texture, "assets/StoneOverlay_16.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_camp1_Texture, "assets/CampOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_camp2_Texture, "assets/CampOverlay_2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_camp3_Texture, "assets/CampOverlay_3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_camp4_Texture, "assets/CampOverlay_4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_camp5_Texture, "assets/CampOverlay_5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_camp6_Texture, "assets/CampOverlay_6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower1_Texture, "assets/FlowerOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower2_Texture, "assets/FlowerOverlay_2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower3_Texture, "assets/FlowerOverlay_3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower4_Texture, "assets/FlowerOverlay_4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower5_Texture, "assets/FlowerOverlay_5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower6_Texture, "assets/FlowerOverlay_6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower7_Texture, "assets/FlowerOverlay_7.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower8_Texture, "assets/FlowerOverlay_8.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower9_Texture, "assets/FlowerOverlay_9.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_flower10_Texture, "assets/FlowerOverlay_10.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_grassOverlay1_Texture, "assets/GrassOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_grassOverlay2_Texture, "assets/GrassOverlay_2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_grassOverlay3_Texture, "assets/GrassOverlay_3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_grassOverlay4_Texture, "assets/GrassOverlay_4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_grassOverlay5_Texture, "assets/GrassOverlay_5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_grassOverlay6_Texture, "assets/GrassOverlay_6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence1_Texture, "assets/FenceOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence2_Texture, "assets/FenceOverlay_2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence3_Texture, "assets/FenceOverlay_3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence4_Texture, "assets/FenceOverlay_4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence5_Texture, "assets/FenceOverlay_5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence6_Texture, "assets/FenceOverlay_6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence7_Texture, "assets/FenceOverlay_7.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence8_Texture, "assets/FenceOverlay_8.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence9_Texture, "assets/FenceOverlay_9.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_fence10_Texture, "assets/FenceOverlay_10.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pointer1_Texture, "assets/PointerOverlay_1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pointer2_Texture, "assets/PointerOverlay_2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pointer3_Texture, "assets/PointerOverlay_3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pointer4_Texture, "assets/PointerOverlay_4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pointer5_Texture, "assets/PointerOverlay_5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_pointer6_Texture, "assets/PointerOverlay_6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_dirt1_Texture, "assets/Dirt1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_dirt2_Texture, "assets/Dirt2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_dirt3_Texture, "assets/Dirt3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_dirt4_Texture, "assets/Dirt4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_dirt5_Texture, "assets/Dirt5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_dirt6_Texture, "assets/Dirt6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_box1_Texture, "assets/Box1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_box2_Texture, "assets/Box2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_box3_Texture, "assets/Box3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_box4_Texture, "assets/Box4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_tent1_Texture, "assets/Tent1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_tent2_Texture, "assets/Tent2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_tent3_Texture, "assets/Tent3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_tent4_Texture, "assets/Tent4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_house1_Texture, "assets/House1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_house2_Texture, "assets/House2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_house3_Texture, "assets/House3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_house4_Texture, "assets/House4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor1_Texture, "assets/Decor1.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor2_Texture, "assets/Decor2.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor3_Texture, "assets/Decor3.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor4_Texture, "assets/Decor4.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor5_Texture, "assets/Decor5.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor6_Texture, "assets/Decor6.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor7_Texture, "assets/Decor7.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor8_Texture, "assets/Decor8.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor9_Texture, "assets/Decor9.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor10_Texture, "assets/Decor10.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor11_Texture, "assets/Decor11.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor12_Texture, "assets/Decor12.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor13_Texture, "assets/Decor13.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor14_Texture, "assets/Decor14.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor15_Texture, "assets/Decor15.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor16_Texture, "assets/Decor16.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_decor17_Texture, "assets/Decor17.png")) _texturesLoaded = false;
-    if (!loadTextureSFML(_mainCharacterHouse_Texture, "assets/MainCharacter_House.png")) _texturesLoaded = false;
-}
+// Chép toàn bộ các hàm add...At của bạn vào đây.
 
 void cmap::addBushAt(int row, int col) {
     float scale = static_cast<float>(CURRENT_TILE_SIZE) / 32.0f;

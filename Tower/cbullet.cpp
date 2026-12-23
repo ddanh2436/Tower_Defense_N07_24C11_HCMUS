@@ -26,7 +26,7 @@ cbullet::cbullet(const std::string& texturePath, const cpoint& startPosition, co
     _sprite.setOrigin(bounds.width / 2.f, bounds.height / 2.f);
     _sprite.setPosition(_position.toVector2f());
 
-    origin = last = _position.toVector2f();
+    origin = last = trail = _position.toVector2f();
     float length = lengthOf(targetDirection);
     if (length != 0.f) {
         _velocity = (targetDirection / length) * _speed;

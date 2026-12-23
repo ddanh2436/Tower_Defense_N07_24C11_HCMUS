@@ -10,6 +10,7 @@
 void reportMissing(const std::string& path);
 
 struct Harness;
+class cgame;
 
 class TextureManager {
 public:
@@ -19,6 +20,7 @@ public:
 
 private:
     friend struct Harness;
+    friend class cgame; // cat ca anh tru da doi quang dat vao cung kho
     static std::map<std::string, sf::Texture> s_Textures;
 };
 

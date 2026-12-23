@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <sstream>
+const char* const MODE_NAME[MODE_COUNT] = { "Chiến dịch", "Vô tận", "Thử thách" };
 const int UP_COST[3] = { 20, 40, 70 };
 const UpInfo UPS[UP_COUNT] = {
     { "Kho Vàng", "Vàng đầu màn +%d", I_COIN, { 0, 20, 40, 60 } },
@@ -26,6 +27,13 @@ int Progress::reward(const std::string& map, int s) {
         got += (s - old) * 10;
         stars[map] = s;
     }
+    shards += got;
+    save();
+    return got;
+}
+
+int Progress::rewardHard(const std::string& map) {
+    const int got = crowns.insert(map).second ? 40 : 12;
     shards += got;
     save();
     return got;
@@ -56,6 +64,12 @@ void Progress::load() {
                 (k == "stars" ? stars : best)[m] = v;
             }
         }
+        else if (k == "crown") {
+            std::string m;
+            if (s >> m && m.size() == 5 && m.compare(0, 4, "MAP_") == 0 && m[4] >= '1' && m[4] <= '6') {
+                crowns.insert(m);
+            }
+        }
         else if (k == "seen") {
             int v;
             while (s >> v) {
@@ -80,6 +94,9 @@ void Progress::save() const {
     }
     for (auto& [m, v] : best) {
         f << "\nbest " << m << ' ' << v;
+    }
+    for (auto& m : crowns) {
+        f << "\ncrown " << m;
     }
     f << "\nseen";
     for (int v : seen) {

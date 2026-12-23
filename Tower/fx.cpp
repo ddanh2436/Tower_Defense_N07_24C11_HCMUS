@@ -139,9 +139,10 @@ void Fx::update(float dt) {
         c.t -= dt;
     }
     gone(_crosses, [](Cross& c) { return c.t <= 0; });
+    const bool puff = tick(_puff, dt);
     for (auto& m : meteors) {
         m.t -= dt;
-        if (m.t < .4f && m.t > 0) {
+        if (puff && m.t < .4f && m.t > 0) {
             V q = m.p + V(m.t * 620, -m.t * 1500);
             add(q, { rf(20, 80), rf(-140, -40) }, .35f, 14, 4, C(253, 209, 121), C(178, 45, 45, 0), 0, 1, true);
         }
@@ -152,14 +153,14 @@ void Fx::update(float dt) {
     gone(meteors, [](Meteor& m) { return m.t <= 0; });
     if (weather != CLEAR) {
         for (_amb += dt *
-                     (weather == RAIN   ? 260
+                     (weather == RAIN   ? 3400
                       : weather == SNOW ? 26
                                         : 7) *
                      (calm ? .3f : 1.f);
              _amb >= 1; _amb -= 1) {
             const V p(rf(-100, 2000), rf(-60, weather == RAIN ? 1000 : 900));
             if (weather == RAIN) {
-                _beams.push_back({ p, p + V(-8, 34), 0, .07f, C(190, 214, 255, 110), 2, false });
+                _beams.push_back({ p, p + V(-14, 58), 0, .1f, C(206, 224, 255, 190), 3, false });
             }
             else if (weather == SNOW) {
                 add(p, { rf(-34, 6), rf(26, 58) }, rf(3, 6), rf(3, 6), 3, C(255, 255, 255, 220), C(220, 235, 255, 0));
@@ -254,8 +255,13 @@ void Fx::glow(RT& t) {
             dots(va, r.p, r.r0 + (r.r1 - r.r0) * e, r.w, al(r.c, 1 - k));
         }
     }
+    static std::mt19937 jag;
+    if (!_beams.empty()) {
+        jag.seed(unsigned(_t * 60)); // set gap khuc lai 60 lan moi giay, khong theo tan so man hinh
+    }
+    std::swap(rng, jag);
     for (auto& b : _beams) {
-        // Set: 3 lop, gap khuc lai moi khung.
+        // Set: 3 lop.
         if (b.jag) {
             const float k = 1 - b.t / b.max;
             V d = b.b - b.a;
@@ -279,6 +285,7 @@ void Fx::glow(RT& t) {
             }
         }
     }
+    std::swap(rng, jag);
     if (va.getVertexCount()) {
         t.draw(va, sf::BlendAdd);
     }

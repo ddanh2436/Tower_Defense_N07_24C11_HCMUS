@@ -9,7 +9,7 @@ class cgame;
 namespace scr {
     struct MapSel {
         int cur = 0;
-        bool endless = false;
+        int mode = 0; // enum Mode
     };
 
     // GameState + 1; save = mo ta ban luu, rong = khong co.

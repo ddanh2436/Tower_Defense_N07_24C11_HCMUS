@@ -302,6 +302,15 @@ def note(c):
     c.ell(16.5, 16.5, 3.6, 2.8, t, sep=K)
 
 
+@ic
+def crown(c):
+    c.poly([(2, 6), (7, 12), (12, 3), (17, 12), (22, 6), (20, 19), (4, 19)], BR, 5, sep=None)
+    c.line(4, 18, 20, 18, BR[0])
+    c.line(5, 16, 19, 16, BR[3])
+    for x, y in ((3, 6), (12, 3), (21, 6)):
+        c.ell(x, y, 1.6, 1.6, ['8f1f2a', 'c92f34', 'f0484a', 'ffb3a0'], sep=None)
+
+
 fr = []
 for n, fn in I.items():
     c = C(24)

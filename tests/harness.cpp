@@ -3,7 +3,8 @@
 //   h audit                               soi moi man: nut du to, chu khong de nhau, khong tran khung
 //   h app                                 choi that qua hang doi su kien: menu, tran, luu, thua, thang
 //   h shots | shots768                    chup moi man vao shots/ (1920x1080 hoac 1366x768)
-//   h bot <map 0-5> <0|1> <so van> [loai tru 0-5, -1 = tat ca] [hat giong goc]     1 = co dung ky nang
+//   h bot <map 0-5> <0|1> <so van> [loai tru 0-5, -1 = tat ca] [hat giong goc] [che do 0 | 2]
+//                                         1 = co dung ky nang; che do 2 = Thu thach (enum Mode)
 //   h perf                                thoi gian ve va tinh
 //   h thumbs                              ve lai anh nho bon map cu vao assets/new
 // Ma thoat khac 0 khi co loi. Khong mode nao doc hay ghi savegame.txt, leaderboards.txt, progress.txt cua nguoi choi.
@@ -158,7 +159,7 @@ struct Harness {
         }
     }
 
-    static void botRun(int map, int strat, int N, bool sp, int seed) {
+    static void botRun(int map, int strat, int N, bool sp, int seed, int mode) {
         int win = 0, wave = 0;
         float lives = 0;
         double ms = 0;
@@ -166,6 +167,7 @@ struct Harness {
         for (int k = 0; k < N; ++k) {
             cgame g;
             g._rng.seed(seed + k + 1);
+            g.setMode(mode);
             g.loadMap(MAPS[map].id, MAPS[map].dataFile);
             g.ensurePendingWave();
             g._instructionsDismissed = true;
@@ -204,8 +206,10 @@ struct Harness {
     static void testFixes(sf::RenderWindow& w);
     static void testFeedback(sf::RenderWindow& w);
     static void testProgress();
+    static void testHard(sf::RenderWindow& w);
     static void testMissingFiles(sf::RenderWindow& w);
     static void testFlash();
+    static void testFrameRate();
     static void testNoAssets(sf::RenderWindow& w);
     static void testAssets();
     static void testScenery();
@@ -262,9 +266,10 @@ void Harness::shots(unsigned W, unsigned H, const std::string& sx) {
     pr.stars = { { "MAP_1", 3 }, { "MAP_2", 2 }, { "MAP_3", 1 } };
     pr.best["MAP_5"] = 14;
     cgame g;
+    int shotMode = CAMPAIGN;
     // Mot tran dang o dot 'wave', bot da xay het tien, roi chay them t giay.
     auto fill = [&](int map, int wave, int money, float t) {
-        g.setEndless(false);
+        g.setMode(shotMode);
         g.loadMap(MAPS[map].id, MAPS[map].dataFile);
         g._currentWave = wave - 1;
         g._levelIsActive = true;
@@ -315,6 +320,15 @@ void Harness::shots(unsigned W, unsigned H, const std::string& sx) {
     };
     ui_("menu", [&] { scr::menu(w, in, "Rừng Sương, đợt 6"); });
     ui_("map", [&] { scr::maps(w, in, MAPS, g, ms); });
+    in.m = { 1634, 825 };
+    ui_("map_khoa", [&] { scr::maps(w, in, MAPS, g, ms); });
+    in.m = {};
+    pr.stars["MAP_4"] = 3;
+    pr.crowns = { "MAP_1", "MAP_4" };
+    ms.cur = 3;
+    ms.mode = HARD;
+    ui_("map_thuthach", [&] { scr::maps(w, in, MAPS, g, ms); });
+    pr.crowns.clear();
     in.m = { 760, 240 };
     ui_("shop", [&] { scr::shop(w, in); });
     in.m = {};
@@ -447,7 +461,8 @@ void Harness::shots(unsigned W, unsigned H, const std::string& sx) {
     // ---- bang xep hang, gioi thieu, nhap ten, bang dot, ban tru, thieu vang, lot cong
     std::vector<ScoreEntry> sc;
     for (int i = 0; i < 7; ++i) {
-        sc.push_back({ i % 2 ? "Bảo Hân" : "Người chơi", 14200 - i * 1370, 148 - i * 12, 512.f + i * 37 });
+        sc.push_back({ i % 2 ? "Bảo Hân" : "Người chơi", 14200 - i * 1370, 148 - i * 12, 512.f + i * 37,
+                       i % 3 == 1 ? HARD : CAMPAIGN });
     }
     ui_("scores", [&] { scr::scores(w, in, sc); });
     ui_("about", [&] { scr::about(w, in); });
@@ -492,6 +507,39 @@ void Harness::shots(unsigned W, unsigned H, const std::string& sx) {
     g.update(sf::seconds(.05f));
     g.update(sf::seconds(.05f));
     frame(w, g, D + "play_lot_cong_diu" + sx + ".png");
+
+    // ---- Thu thach: huong dan, trong tran, the Cho Rong, tam dung, thang, thua
+    g.fx.calm = false;
+    shotMode = HARD;
+    fill(2, 1, 260, 0);
+    g._towers.clear();
+    g._currentWave = 0;
+    g._instructionsDismissed = false;
+    g.handleInput(mouse(w, { 900, 640 }, false), w);
+    frame(w, g, D + "hard_help" + sx + ".png");
+    fill(2, 8, 2000, 12);
+    g._bannerT = 0;
+    g._lives = 4;
+    frame(w, g, D + "hard_play" + sx + ".png");
+    g._eventChoices = { cgame::EV_MARKET, cgame::EV_STORM };
+    frame(w, g, D + "hard_event" + sx + ".png");
+    g._eventChoices.clear();
+    w.clear();
+    g.render(w);
+    lc = 0;
+    scr::list(w, in, "Thử thách: tạm dừng", { "Chơi tiếp", "Chơi lại màn này", "Thoát ra menu" }, lc);
+    grab(w, D + "hard_pause" + sx + ".png");
+    g._levelWon = true;
+    w.clear();
+    g.render(w);
+    scr::finish(w, in, g, 40, 3, lc);
+    grab(w, D + "hard_win" + sx + ".png");
+    g._levelWon = false;
+    g._isGameOver = true;
+    w.clear();
+    g.render(w);
+    scr::finish(w, in, g, 0, 3, lc);
+    grab(w, D + "hard_lose" + sx + ".png");
 }
 
 // Giap truoc/lung, chuong, tung loai quai, gia tru.
@@ -961,6 +1009,184 @@ void Harness::testProgress() {
     std::remove(file.c_str());
 }
 
+// Thu thach: khoa theo sao, tran 5 mang, thuong, luu/tai, bang diem.
+void Harness::testHard(sf::RenderWindow& w) {
+    Progress& pr = freshProgress();
+    cgame g;
+    // --- khoa
+    scr::MapSel s;
+    ui::In in;
+    auto screen = [&] {
+        ui::audit = {};
+        ui::audit.on = true;
+        w.clear();
+        ui::begin(w);
+        const int r = scr::maps(w, in, MAPS, g, s);
+        ui::audit.on = false;
+        return r;
+    };
+    auto shows = [](const std::string& t) {
+        return std::any_of(ui::audit.labs.begin(), ui::audit.labs.end(),
+                           [&](const ui::Audit::Lab& l) { return l.s.find(t) == 0; });
+    };
+    pr.stars["MAP_1"] = 2;
+    in.m = { 1634, 825 };
+    screen();
+    const bool why = shows("Cần 3 sao ở màn này");
+    in.click = true;
+    screen();
+    check(why && shows("Cần 3 sao ở màn này") && s.mode == CAMPAIGN,
+          "Thu thach khoa khi moi 2 sao: re, bam deu noi ro");
+    pr.stars["MAP_1"] = 3;
+    screen();
+    in = {};
+    screen();
+    check(s.mode == HARD && !shows("Cần 3 sao"), "du 3 sao thi bam vao duoc");
+    in.key = sf::Keyboard::Right;
+    screen();
+    check(s.cur == 1 && s.mode == CAMPAIGN, "dang chon Thu thach, phim mui ten sang map khoa: ve Chien dich");
+    s.cur = 0;
+    s.mode = HARD;
+    in = {};
+    in.m = { 336, 520 };
+    in.click = true;
+    screen();
+    check(s.cur == 1 && s.mode == CAMPAIGN, "dang chon Thu thach, bam sang map khoa: ve Chien dich");
+    s.mode = HARD;
+    in = {};
+    in.key = sf::Keyboard::Return;
+    check(screen() == 1 && s.mode == CAMPAIGN, "Enter o map khoa: vao Chien dich");
+    ui::audit = {};
+
+    // --- luat
+    pr.up[UP_LIVES] = 3;
+    bool tough = true;
+    for (auto& m : MAPS) {
+        g.setMode(CAMPAIGN);
+        g.loadMap(m.id, m.dataFile);
+        const float hp = g.hpScale(g._totalWaves), hp1 = g.hpScale(1);
+        const int waves = g._totalWaves;
+        tough &= g._lives == 18;
+        g.setMode(HARD);
+        g.loadMap(m.id, m.dataFile);
+        tough &= g.hpScale(waves) > hp * 1.04f && g.hpScale(1) > hp1 && g._totalWaves == waves && g._lives == 5 &&
+                 g._maxLives == 5;
+    }
+    check(tough, "6 map: quai trau hon, cung so dot, 5 mang du Tuong Day bac 3");
+    g._money = 1000;
+    g._lives = 3;
+    g._eventChoices = { cgame::EV_MARKET, cgame::EV_RED };
+    g.chooseEvent(0);
+    check(g._lives == 5 && g._maxLives == 5 && g._money == 850 && g._floats.back().s == "+2",
+          "Cho Rong: 3 mang len 5, khong vuot tran");
+    g._eventChoices = { cgame::EV_MARKET, cgame::EV_RED };
+    g.chooseEvent(0);
+    check(g._lives == 5 && g._money == 850 && g._eventChoices.size() == 2 && g._denyT > 0,
+          "Cho Rong khi du 5 mang: bao ly do, khong lay vang");
+    g._eventChoices.clear();
+    g._inIntermission = true;
+    g._intermissionTimer = sf::seconds(10);
+    check(g.callBonus() == 80, "goi dot som: vang gap doi (80 thay vi 40)");
+
+    // --- thuong
+    auto finish = [&](bool won) {
+        g.loadMap("MAP_1", "data/map1.txt");
+        (won ? g._levelWon : g._isGameOver) = true;
+        return g.settle();
+    };
+    pr.shards = 0;
+    check(finish(false) == 0 && pr.shards == 0 && pr.crowns.empty(), "thua Thu thach: khong duoc gi");
+    check(finish(true) == 40 && g.settle() == 0 && pr.crowns.count("MAP_1") && finish(true) == 12 && pr.shards == 52,
+          "thang lan dau 40 manh va vuong mien, lan sau 12");
+    pr.stars["MAP_1"] = 1;
+    finish(true);
+    check(pr.stars["MAP_1"] == 1 && pr.stars.size() == 1, "thang Thu thach khong doi sao Chien dich");
+
+    // --- tep tien trinh
+    const std::string file = "data/_test_progress.txt";
+    pr.file = file;
+    pr.save();
+    Progress a;
+    a.file = file;
+    a.load();
+    check(a.crowns == pr.crowns && a.stars == pr.stars && a.shards == pr.shards, "vuong mien luu vao tep tien trinh");
+    std::ofstream(file) << "shards 9\nup 1 0 0 0 0 0 0 0\nstars MAP_2 3\nseen 1 2\nreducefx 1\n";
+    Progress b;
+    b.file = file;
+    b.load();
+    check(b.crowns.empty() && b.shards == 9 && b.hardOpen("MAP_2") && !b.hardOpen("MAP_1") && b.reduceFx,
+          "tep tien trinh cu: doc duoc, chua co vuong mien");
+    std::ofstream(file) << "crown\ncrown MAP_9\ncrown xyz\ncrown MAP_12\ncrown 1\ncrown MAP_4\nshards 5\n";
+    Progress c;
+    c.file = file;
+    c.load();
+    check(c.crowns == std::set<std::string>{ "MAP_4" } && c.shards == 5, "vuong mien la bi bo qua");
+    std::remove(file.c_str());
+
+    // --- luu/tai van. Tien trinh trang: map chua mo khoa van choi tiep duoc.
+    freshProgress();
+    g.loadMap("MAP_1", "data/map1.txt");
+    g.requestNextWave();
+    step(g, 2);
+    g._lives = 4;
+    g.saveGame(SAVE);
+    std::ifstream f(SAVE);
+    const std::string raw(std::istreambuf_iterator<char>(f), {});
+    f.close();
+    auto load = [&](const std::string& from, const std::string& to, cgame& k) {
+        std::string x = raw;
+        const auto at = x.find(from);
+        x.replace(at, at == std::string::npos ? 0 : from.size(), to);
+        std::ofstream(SAVE) << x;
+        k.loadMap("MAP_1", "data/map1.txt");
+        return k.loadGame(SAVE);
+    };
+    cgame::SaveInfo si;
+    {
+        cgame k;
+        check(load("\nmode 2", "\nmode 2", k) && k.mode() == HARD && k._lives == 4 && k._maxLives == 5 &&
+                  !k._enemies.empty() && k._enemies[0].getMaxHealth() == g._enemies[0].getMaxHealth() &&
+                  cgame::peekSave(SAVE, si) && si.mode == HARD,
+              "luu/tai giu Thu thach, ke ca khi map chua mo khoa");
+        k.loadMap("MAP_1", "data/map1.txt");
+        check(k.mode() == HARD && k._lives == 5, "choi lai van la Thu thach");
+    }
+    {
+        cgame k;
+        check(load("\nlives 4\nmax_lives 5", "\nlives 99\nmax_lives 99", k) && k._lives == 5 && k._maxLives == 5,
+              "ban luu Thu thach sua 99 mang: cat con 5");
+    }
+    {
+        cgame k0, k1, k2;
+        check(load("\nmode 2", "\nendless 0", k0) && k0.mode() == CAMPAIGN && load("\nmode 2", "\nendless 1", k1) &&
+                  k1.mode() == ENDLESS && load("\nmode 2", "", k2) && k2.mode() == CAMPAIGN,
+              "ban luu cu: endless 0, endless 1, khong co khoa");
+    }
+    bool refused = true;
+    for (const char* bad : { "\nmode 3", "\nmode -1", "\nmode x", "\nmode", "\nmode 2x", "\nmode 1 1", "\nendless 2",
+                             "\nendless -1", "\nendless x", "\nmode 99999999999" }) {
+        cgame k;
+        refused &= !load("\nmode 2", bad, k) && !cgame::peekSave(SAVE, si) && k.mode() == CAMPAIGN && k._lives == 15 &&
+                   k._currentWave == 0;
+    }
+    check(refused, "che do hong (10 kieu): tu choi tep, van moi nguyen ven");
+
+    // --- bang diem
+    const std::string scores = "data/_test_scores.txt";
+    std::ofstream(scores) << "500 12 34.5 Hạnh An\n400 9 20 B\t9\n300 9 20 C\tx\n";
+    {
+        Leaderboard l(scores);
+        l.addScore("Thử thách", 450, 1, 2, HARD);
+        const Leaderboard z(scores);
+        const auto& v = z.getScores();
+        check(v.size() == 4 && v[0].playerName == "Hạnh An" && v[0].mode == CAMPAIGN && v[1].mode == HARD &&
+                  v[1].playerName == "Thử thách" && v[2].mode == CAMPAIGN && v[2].playerName == "B" &&
+                  v[3].mode == CAMPAIGN && v[3].playerName == "C",
+              "bang diem: tep cu doc duoc, nhan che do luu va nap dung");
+    }
+    std::remove(scores.c_str());
+}
+
 // Nguoi choi moi: chua co ban luu, bang diem, tien trinh. Game phai chay va tu tao tep khi can.
 void Harness::testMissingFiles(sf::RenderWindow& w) {
     const std::string scores = "data/_test_scores.txt", prog = "data/_test_progress.txt";
@@ -1059,6 +1285,67 @@ void Harness::testFlash() {
     printf("      nhieu nhat %d lan sang len trong mot giay\n", worst);
     check(worst > 0 && worst <= 3, "lot cong va set lien tiep: khong nhay qua 3 lan moi giay");
     check(calmLeak == 0 && calmStorm > 0 && calmStorm < .1f, "che do diu: lot cong khong chop, set chi chop nhe");
+}
+
+// Cung mot tran o 60 va 144 khung moi giay: quai o cung cho, luong hat nhu nhau, vet no lien net.
+void Harness::testFrameRate() {
+    std::vector<float> at[2];
+    float ps[2] = {}, beams[2] = {};
+    bool joined = true;
+    size_t links = 0;
+    for (int k = 0; k < 2; ++k) {
+        const int hz = k ? 144 : 60;
+        cgame g;
+        g._rng.seed(5);
+        g.loadMap("MAP_1", "data/map1.txt");
+        g._money = 6000;
+        g.ensurePendingWave();
+        bot(g, 5);
+        g._waveInProgress = true;
+        g._lives = g._maxLives = 9999;
+        g._enemiesSpawnedThisWave = g._enemiesPerWave;
+        for (int i = 0; i < 12; ++i) {
+            g.addEnemy(0, 9999, 100 + i * 60.f); // khong chet, de so tung con
+        }
+        for (int f = 0; f < hz * 10; ++f) {
+            g.update(sf::seconds(1.f / hz));
+            ps[k] += g.fx._ps.size() / (hz * 10.f);
+            beams[k] += g.fx._beams.size() / (hz * 10.f);
+        }
+        for (auto& e : g._enemies) {
+            at[k].push_back(e.travelled());
+        }
+        // Mot mui no bay tren man trong.
+        g._enemies.clear();
+        g._towers.clear();
+        g._bullets.clear();
+        g.fx.clear();
+        g._bullets.emplace_back("assets/new/shot_bolt.png", cpoint(300, 500), V(1, .3f), 1100.f, 1, -1, 0.f);
+        g._bullets.back().kind = cbullet::BOLT;
+        V end(300, 500);
+        for (int f = 0; f < hz * 2 && !g._bullets.empty(); ++f) {
+            const size_t had = g.fx._beams.size();
+            g.fx.update(0);
+            g.updateBullets(sf::seconds(1.f / hz));
+            for (size_t i = had; i < g.fx._beams.size(); i += 2) {
+                joined &= g.fx._beams[i].a == end;
+                end = g.fx._beams[i].b;
+                ++links;
+            }
+            joined &= g._bullets[0].isActive() || end == g._bullets[0].getPosition();
+            g.cleanupInactiveObjects();
+        }
+    }
+    float off = 0;
+    for (size_t i = 0; i < std::min(at[0].size(), at[1].size()); ++i) {
+        off = std::max(off, std::abs(at[0][i] - at[1][i]));
+    }
+    printf("      60/144 Hz: quai lech nhieu nhat %.1f px, hat TB %.0f/%.0f, vet TB %.1f/%.1f, %zu doan vet no\n", off,
+           ps[0], ps[1], beams[0], beams[1], links);
+    check(at[0].size() == 12 && at[1].size() == 12 && off < 15, "60 va 144 Hz: sau 10 giay quai o cung cho");
+    check(ps[0] > 20 && ps[0] < 600 && std::abs(ps[1] / ps[0] - 1) < .2f && std::abs(beams[1] / beams[0] - 1) < .2f,
+          "60 va 144 Hz: so hat va vet dan nhu nhau");
+    check(links > 20 && joined, "vet no lien net o ca hai tan so");
 }
 
 // Mat het anh va am thanh (chi con phong chu va du lieu): game van chay, ve anh thay the, moi tep bao mot dong.
@@ -1276,8 +1563,10 @@ void Harness::test() {
     testFixes(w);
     testFeedback(w);
     testFlash();
+    testFrameRate();
     testNoAssets(w);
     testProgress();
+    testHard(w);
     testMissingFiles(w);
     testAssets();
     testScenery();
@@ -1347,6 +1636,7 @@ void Harness::audit() {
     pr.shards = 1234;
     pr.stars = { { "MAP_1", 3 }, { "MAP_2", 2 } };
     pr.best["MAP_5"] = 114;
+    pr.crowns = { "MAP_1", "MAP_6" };
     int states = 0, hots = 0, labs = 0;
     std::set<std::string> said;
     // Ve mot khung voi bo ghi bat, roi soi: moi loi in mot lan.
@@ -1376,12 +1666,20 @@ void Harness::audit() {
     chk("menu", [&] { scr::menu(w, in, "Rừng Sương, đợt 10"); });
     chk("menu khong ban luu", [&] { scr::menu(w, in, ""); });
     for (int m = 0; m < 6; ++m) {
-        for (int e = 0; e < 2; ++e) {
-            scr::MapSel s;
-            s.cur = m;
-            s.endless = e;
-            chk("ban do " + std::to_string(m + 1), [&] { scr::maps(w, in, MAPS, g, s); });
+        for (int st : { 0, 2, 3 }) {
+            pr.stars[MAPS[m].id] = st;
+            for (int e = 0; e < MODE_COUNT; ++e) {
+                for (V at : { V(-1, -1), V(1634, 825) }) { // o ngoai, tren nut Thu thach
+                    scr::MapSel s;
+                    s.cur = m;
+                    s.mode = e;
+                    in.m = at;
+                    chk("ban do " + std::to_string(m + 1) + (st < 3 ? " khoa " : " mo ") + MODE_NAME[e],
+                        [&] { scr::maps(w, in, MAPS, g, s); });
+                }
+            }
         }
+        in = {};
     }
     for (int l = 0; l < 4; ++l) {
         for (int& u : pr.up) {
@@ -1406,7 +1704,7 @@ void Harness::audit() {
     std::vector<ScoreEntry> sc;
     chk("bang xep hang trong", [&] { scr::scores(w, in, sc); });
     for (int i = 0; i < 10; ++i) {
-        sc.push_back({ "WWWWWWWWWWWW", 9999999, 9999, 35999 });
+        sc.push_back({ "WWWWWWWWWWWW", 9999999, 9999, 35999, i % MODE_COUNT });
     }
     chk("bang xep hang day", [&] { scr::scores(w, in, sc); });
     chk("gioi thieu", [&] { scr::about(w, in); });
@@ -1416,6 +1714,13 @@ void Harness::audit() {
     chk("nhap ten dai", [&] { scr::askName(w, in, nm, 999999); });
     c = 0;
     chk("tam dung", [&] { scr::list(w, in, "Tạm dừng", { "Chơi tiếp", "Chơi lại màn này", "Thoát ra menu" }, c); });
+    for (int e : { ENDLESS, HARD }) {
+        chk("tam dung che do khac", [&] {
+            scr::list(w, in, MODE_NAME[e] + std::string(": tạm dừng"),
+                      { "Chơi tiếp", "Chơi lại màn này", "Thoát ra menu" }, c);
+        });
+    }
+    chk("menu ban luu Thu thach", [&] { scr::menu(w, in, "Rừng Sương, Thử thách, đợt 10"); });
     chk("roi tran", [&] { scr::list(w, in, "Rời trận?", { "Lưu rồi thoát", "Thoát, không lưu", "Ở lại" }, c); });
 
     // ---- man ket thuc voi moi cau goi y
@@ -1426,16 +1731,20 @@ void Harness::audit() {
         }
         g._enemiesDefeated = 1234;
         g._levelTime = sf::seconds(3599);
-        g._levelWon = true;
-        c = 0;
-        chk("thang, goi y " + std::to_string(t), [&] { scr::finish(w, in, g, 50, 3, c); });
-        g._levelWon = false;
-        g._isGameOver = true;
-        chk("thua, goi y " + std::to_string(t), [&] { scr::finish(w, in, g, 0, 3, c); });
-        g._endless = true;
+        for (int e : { HARD, CAMPAIGN }) {
+            g._mode = e;
+            g._isGameOver = false;
+            g._levelWon = true;
+            c = 0;
+            chk("thang, goi y " + std::to_string(t), [&] { scr::finish(w, in, g, 50, 3, c); });
+            g._levelWon = false;
+            g._isGameOver = true;
+            chk("thua, goi y " + std::to_string(t), [&] { scr::finish(w, in, g, 0, 3, c); });
+        }
+        g._mode = ENDLESS;
         g._currentWave = 114;
         chk("vo tan " + std::to_string(t), [&] { scr::finish(w, in, g, 228, 3, c); });
-        g._endless = false;
+        g._mode = CAMPAIGN;
     }
 
     // ---- trong tran: con tro dat o 'at'
@@ -1454,6 +1763,42 @@ void Harness::audit() {
         play("su kien", { 700, 500 });
     }
     g._eventChoices.clear();
+    // Thu thach: huong dan co luat rieng, the Cho Rong ghi tran mang, HUD moi dot luc nghi va luc danh.
+    g.setMode(HARD);
+    g.loadMap("MAP_1", "data/map1.txt");
+    g.ensurePendingWave();
+    play("Thu thach: huong dan", {});
+    g._instructionsDismissed = true;
+    g._eventChoices = { cgame::EV_MARKET, cgame::EV_FOG };
+    play("Thu thach: Cho Rong", { 700, 700 });
+    g._money = 9999;
+    g.chooseEvent(0);
+    play("Thu thach: da du mang", { 700, 700 });
+    g._denyT = 0;
+    g._eventChoices.clear();
+    for (int m = 0; m < 6; ++m) {
+        g.loadMap(MAPS[m].id, MAPS[m].dataFile);
+        for (int wv = 0; wv < g._totalWaves; ++wv) {
+            for (int run = 0; run < 2; ++run) {
+                g._enemies.clear();
+                g._waveInProgress = false;
+                g._currentWave = wv;
+                g._instructionsDismissed = true;
+                g._money = 99999;
+                g._lives = 5;
+                g._inIntermission = wv > 0;
+                g._intermissionTimer = sf::seconds(11);
+                g.ensurePendingWave();
+                if (run) {
+                    g.requestNextWave();
+                    step(g, 3);
+                    g._bannerT = g._toastT = 0;
+                }
+                play("Thu thach " + MAPS[m].id + " dot " + std::to_string(wv + 1), { 700, 70 });
+            }
+        }
+    }
+    g.setMode(CAMPAIGN);
     // Moi dot cua moi map, luc nghi va luc danh, re chuot doc bang dot.
     for (int m = 0; m < 6; ++m) {
         for (int wv = 0; wv < 10; ++wv) {
@@ -1768,10 +2113,16 @@ void Harness::app() {
         { "menu", "bam 'Chien dich'", [&] { return label("Chiến dịch"); } },
         { "maps", "bam nut vung 2", [&] { return label("2"); } },
         { "maps", "bam nut vung 1", [&] { return label("1"); } },
-        { "maps", "bam 'Vao tran'", [&] { return label("Vào trận"); } },
+        { "maps", "Thu thach con khoa, bam vao", [&] { return label("Thử thách"); } },
+        { "maps", "hien 'Can 3 sao'; bam 'Vao tran'",
+          [&] {
+              return std::any_of(ui::audit.labs.begin(), ui::audit.labs.end(),
+                                 [](const ui::Audit::Lab& l) { return !l.s.find("Cần 3 sao ở màn này"); }) &&
+                     label("Vào trận (Enter)");
+          } },
         { "play", "bam chuot dong huong dan",
           [&] {
-              if (g._instructionsDismissed) {
+              if (g._instructionsDismissed || g.mode() != CAMPAIGN) {
                   return false;
               }
               click({ 960, 540 });
@@ -1934,6 +2285,101 @@ void Harness::app() {
               return true;
           } },
         { "menu", "bam 'Chien dich'", [&] { return label("Chiến dịch"); } },
+        // Van dau thang du 15 mang nen Ngoai O co 3 sao: Thu thach da mo.
+        { "maps", "bam nut vung 1", [&] { return label("1"); } },
+        { "maps", "bam 'Thu thach'", [&] { return label("Thử thách"); } },
+        { "maps", "bam sang vung 2 (con khoa)", [&] { return label("2"); } },
+        { "maps", "ve vung 1: Thu thach da tu bo chon", [&] { return label("1"); } },
+        { "maps", "bam lai 'Thu thach'",
+          [&] {
+              return std::any_of(ui::audit.labs.begin(), ui::audit.labs.end(),
+                                 [](const ui::Audit::Lab& l) { return !l.s.find("Thắng lần đầu +20"); }) &&
+                     label("Thử thách");
+          } },
+        { "maps", "bam 'Vao tran'", [&] { return label("Vào trận (Enter)"); } },
+        { "play", "Thu thach 5 mang; dong huong dan, goi dot",
+          [&] {
+              if (g.mode() != HARD || g._lives != 5 || g._currentMapId != "MAP_1") {
+                  return false;
+              }
+              click({ 960, 540 });
+              key('N');
+              return true;
+          } },
+        { "play", "Esc tam dung",
+          [&] {
+              if (!g._waveInProgress) {
+                  return false;
+              }
+              key(VK_ESCAPE);
+              return true;
+          } },
+        { "pause", "ten hop ghi Thu thach; bam 'Thoat ra menu'",
+          [&] {
+              return std::any_of(ui::audit.labs.begin(), ui::audit.labs.end(),
+                                 [](const ui::Audit::Lab& l) { return l.s == "Thử thách: tạm dừng"; }) &&
+                     label("Thoát ra menu");
+          } },
+        { "confirm", "bam 'Luu roi thoat'", [&] { return label("Lưu rồi thoát"); } },
+        { "menu", "bam 'Choi tiep' van Thu thach", [&] { return label("Chơi tiếp: Ngoại Ô, Thử thách, đợt 1"); } },
+        { "play", "van la Thu thach; cho quai lot het mang",
+          [&] {
+              if (g.mode() != HARD || !g._waveInProgress) {
+                  return false;
+              }
+              g._lives = 1;
+              g._enemies.clear();
+              g.addEnemy(10, 1, 99999);
+              return true;
+          } },
+        { "finish", "thua Thu thach; bam 'Choi lai'", [&] { return g._isGameOver && label("Chơi lại"); } },
+        { "play", "choi lai van la Thu thach; cho thang",
+          [&] { return g.mode() == HARD && g._lives == 5 && !g._currentWave && win(); } },
+        { "name", "Enter",
+          [&] {
+              key(VK_RETURN);
+              return true;
+          } },
+        { "finish", "duoc vuong mien, sao giu nguyen; bam 'Man ke'",
+          [&] { return pr.crowns.count("MAP_1") && pr.stars["MAP_1"] == 3 && label("Màn kế"); } },
+        { "play", "man 2 con khoa: ve Chien dich; cho thang",
+          [&] { return g._currentMapId == "MAP_2" && g.mode() == CAMPAIGN && g._lives == 15 && win(); } },
+        { "name", "Enter",
+          [&] {
+              key(VK_RETURN);
+              return true;
+          } },
+        { "finish", "bam 'Ve menu'", [&] { return label("Về menu"); } },
+        { "menu", "bam 'Chien dich'", [&] { return label("Chiến dịch"); } },
+        { "maps", "bam 'Thu thach'", [&] { return label("Thử thách"); } },
+        { "maps", "bam 'Vao tran'", [&] { return label("Vào trận (Enter)"); } },
+        { "play", "cho thang",
+          [&] { return g._currentMapId == "MAP_1" && g.mode() == HARD && !g._currentWave && win(); } },
+        { "name", "Enter",
+          [&] {
+              key(VK_RETURN);
+              return true;
+          } },
+        { "finish", "bam 'Man ke'", [&] { return label("Màn kế"); } },
+        { "play", "man 2 da 3 sao: la Thu thach; Esc hai lan",
+          [&] {
+              if (g._currentMapId != "MAP_2" || g.mode() != HARD) {
+                  return false;
+              }
+              key(VK_ESCAPE);
+              key(VK_ESCAPE);
+              return true;
+          } },
+        { "pause", "bam 'Thoat ra menu'", [&] { return label("Thoát ra menu"); } },
+        { "confirm", "bam 'Thoat, khong luu'", [&] { return label("Thoát, không lưu"); } },
+        { "menu", "bam 'Bang xep hang'", [&] { return label("Bảng xếp hạng"); } },
+        { "scores", "bang diem co nhan Thu thach; quay lai",
+          [&] {
+              return std::any_of(ui::audit.labs.begin(), ui::audit.labs.end(),
+                                 [](const ui::Audit::Lab& l) { return l.s == "Thử thách"; }) &&
+                     label("Quay lại");
+          } },
+        { "menu", "bam 'Chien dich'", [&] { return label("Chiến dịch"); } },
         { "maps", "chuot phai quay lai",
           [&] {
               rclick({ 900, 600 });
@@ -1996,7 +2442,7 @@ void Harness::perf() {
         g._rng.seed(7);
         g.loadMap(MAPS[m].id, MAPS[m].dataFile);
         g._currentWave = 9;
-        g._endless = true;
+        g._mode = ENDLESS;
         g._instructionsDismissed = true;
         g._money = 26000;
         for (int i = 0; i < 8; ++i) {
@@ -2123,16 +2569,16 @@ int main(int argc, char** argv) {
         const int map = std::clamp(atoi(argv[2]), 0, 5);
         const bool sp = argc > 3 && argv[3][0] == '1';
         const int N = argc > 4 ? atoi(argv[4]) : 4, strat = argc > 5 ? atoi(argv[5]) : -1;
-        const int seed = argc > 6 ? atoi(argv[6]) : 1000 * map;
+        const int seed = argc > 6 ? atoi(argv[6]) : 1000 * map, mode = argc > 7 ? atoi(argv[7]) : CAMPAIGN;
         for (int s = 0; s < 6; ++s) {
             if (strat < 0 || strat == s) {
-                Harness::botRun(map, s, N, sp, seed);
+                Harness::botRun(map, s, N, sp, seed, mode);
             }
         }
     }
     else {
-        puts(
-            "Mode: test | audit | app | shots | shots768 | bot <map> <0|1> <so van> [tru] [hat giong] | perf | thumbs");
+        puts("Mode: test | audit | app | shots | shots768 | bot <map> <0|1> <so van> [tru] [hat giong] [che do] | perf "
+             "| thumbs");
         return 2;
     }
     return failed != 0;

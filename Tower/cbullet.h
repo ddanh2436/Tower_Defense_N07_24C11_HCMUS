@@ -27,7 +27,7 @@ public:
     enum Kind { ARROW, SHELL, ICE, BOLT };
 
     Kind kind = ARROW;
-    sf::Vector2f origin, last;
+    sf::Vector2f origin, last, trail; // trail: diem cuoi da ve vet
     int pierce = 0;
     std::vector<int> hits;
     float slowK = 0, slowT = 0;

@@ -48,10 +48,19 @@ void cgame::resetGame() {
     resetGameStats();
 }
 
+void cgame::capLives() {
+    _maxLives = std::max(_maxLives, _lives);
+    if (_mode == HARD) {
+        _maxLives = std::min(_maxLives, HARD_LIVES);
+        _lives = std::min(_lives, _maxLives);
+    }
+}
+
 void cgame::resetGameStats() {
     const Progress& pr = progress();
     _maxLives = _lives = 15 + pr.val(UP_LIVES);
-    _money = (_currentMapId >= "MAP_4" ? 320 : 260) + pr.val(UP_GOLD);
+    capLives();
+    _money = (_currentMapId == "MAP_4" ? 400 : _currentMapId > "MAP_4" ? 320 : 260) + pr.val(UP_GOLD);
     _am = 50.f + pr.val(UP_AM);
     fx.calm = pr.reduceFx;
     _currentWave = _enemiesPerWave = _enemiesSpawnedThisWave = _enemiesDefeated = _speedStep = _eventDoneWave = 0;
@@ -137,20 +146,22 @@ sf::Texture& cgame::getTexture(const std::string& p) {
     const C soil = _map ? _map->soil : C::Transparent;
     const std::string file = ui ? p.substr(0, p.size() - 1) : p,
                       key = tower && !ui && soil.a ? p + "@" + _currentMapId : p;
-    auto it = _textureManager.find(key);
-    if (it != _textureManager.end()) {
+    if (key == file) {
+        return TextureManager::getTexture(p);
+    }
+    // Anh tru da doi quang dat: chung kho voi TextureManager, ca chuong trinh chi doc dia va day len GPU mot lan.
+    auto& store = TextureManager::s_Textures;
+    auto it = store.find(key);
+    if (it != store.end()) {
         return it->second;
     }
-    sf::Texture& t = _textureManager[key];
+    sf::Texture& t = store[key];
     sf::Image im;
     if (!TextureManager::loadImage(im, file)) {
         t.setRepeated(true); // khung cat vuot ra ngoai anh thay the van co hinh
     }
-    else if (ui) {
-        repaintHalo(im, C(0, 0, 0, 0));
-    }
-    else if (key != p) {
-        repaintHalo(im, soil);
+    else {
+        repaintHalo(im, ui ? C(0, 0, 0, 0) : soil);
     }
     t.loadFromImage(im);
     return t;
@@ -166,14 +177,17 @@ int cgame::settle() {
     }
     _settled = true;
     Progress& p = progress();
-    if (_endless) {
+    if (_mode == ENDLESS) {
         int& b = p.best[_currentMapId];
         b = std::max(b, _currentWave);
         p.shards += _currentWave * 2;
         p.save();
         return _currentWave * 2;
     }
-    return _levelWon ? p.reward(_currentMapId, stars()) : 0;
+    if (!_levelWon) {
+        return 0;
+    }
+    return _mode == HARD ? p.rewardHard(_currentMapId) : p.reward(_currentMapId, stars());
 }
 
 int cgame::towerCost(const std::string& t) const {
@@ -199,8 +213,9 @@ std::string cgame::hint() const {
     if (!_levelWon) {
         return "Hết mạng rồi. Đặt nhiều loại trụ gần nhau để có Hòa âm, giữ chuông cho lúc quái sát cổng.";
     }
-    return _bellsUsed ? "Không con nào lọt. Thử chế độ Vô tận xem đi được bao xa."
-                      : "Không con nào lọt, mà chưa cần gõ chuông lần nào. Thử chế độ Vô tận.";
+    return std::string("Không con nào lọt") + (_bellsUsed ? "." : ", mà chưa cần gõ chuông lần nào.") +
+           (_mode == CAMPAIGN && stars() == 3 ? " Đã mở Thử thách ở màn này."
+                                              : " Thử chế độ Vô tận xem đi được bao xa.");
 }
 
 // Hoa am: moi loai tru KHAC dung trong HARM_R cong them HARM_K sat thuong (toi da 4 loai).
@@ -413,10 +428,15 @@ void cgame::chooseEvent(int k) {
             lackGold(150);
             return;
         }
+        if (_mode == HARD && _lives >= HARD_LIVES) {
+            deny("Thử thách: đã đủ " + std::to_string(HARD_LIVES) + " mạng");
+            return;
+        }
         _money -= 150;
+        const int had = _lives;
         _lives += 3;
-        _maxLives = std::max(_maxLives, _lives);
-        say({ 200, 200 }, "+3", ui::RED, 48, I_HEART);
+        capLives();
+        say({ 200, 200 }, "+" + std::to_string(_lives - had), ui::RED, 48, I_HEART);
     }
     else {
         _event = e;
@@ -600,6 +620,7 @@ void cgame::zapChain(V muzzle, V tower, cenemy* t, int dmg, int jumps, int level
 }
 
 void cgame::updateBullets(sf::Time dt) {
+    const bool trail = Fx::tick(_trailT, dt.asSeconds());
     for (auto& b : _bullets) {
         if (!b.isActive()) {
             continue;
@@ -616,6 +637,13 @@ void cgame::updateBullets(sf::Time dt) {
         }
         b.update(dt);
         const V p = b.getPosition();
+        const bool far = b.kind == cbullet::BOLT && len(p - b.origin) > 560;
+        if (far) {
+            b.setActive(false);
+        }
+        if (!trail && !far) {
+            continue;
+        }
         if (b.kind == cbullet::ARROW) {
             fx.arrowTrail(p, b.dir());
         }
@@ -626,10 +654,8 @@ void cgame::updateBullets(sf::Time dt) {
             fx.iceTrail(p);
         }
         else {
-            fx.boltTrail(b.last, p);
-            if (len(p - b.origin) > 560) {
-                b.setActive(false);
-            }
+            fx.boltTrail(b.trail, p); // noi tu diem ve truoc nen vet lien net
+            b.trail = p;
         }
     }
 }
@@ -659,6 +685,7 @@ void cgame::handleCollisions() {
                 fx.splinters(c, b.dir());
                 damageEnemy(e, b.getDamage(), &b.origin);
                 if ((int)b.hits.size() >= b.pierce) {
+                    fx.boltTrail(b.trail, p); // doan cuoi, tu nhip ve truoc toi cho dung
                     b.setActive(false);
                     break;
                 }
@@ -1285,20 +1312,31 @@ void cgame::renderWorld() {
     }
     // Dang dat tru: to sang cac o xay duoc.
     else {
+        static sf::VertexArray va(sf::Quads);
+        va.clear();
+        auto box = [&](float x, float y, float w, float h, C k) {
+            for (const V& p : { V(x, y), V(x + w, y), V(x + w, y + h), V(x, y + h) }) {
+                va.append({ p, k });
+            }
+        };
+        const C k(170, 255, 170, 210), edge(12, 15, 42, 150); // vien toi de goc sang doc duoc tren dat vang va tuyet
         for (int r = 0; r < 18; ++r) {
             for (int c = 0; c < 32; ++c) {
                 if (canBuildAt({ c, r })) {
-                    const C k(150, 235, 150, 70);
                     const float x = c * 60.f + 5, y = r * 60.f + 5;
+                    box(x + 4, y + 4, 42, 42, C(120, 230, 130, 44));
                     for (int q = 0; q < 4; ++q) {
-                        const float X = x + (q % 2) * 38, Y = y + (q / 2) * 38;
-                        ui::rect(t, { X, q / 2 ? Y + 8 : Y, 12, 4 }, k);
-                        ui::rect(t, { q % 2 ? X + 8 : X, Y, 4, 12 }, k);
+                        const float X = x + (q % 2) * 38, Y = y + (q / 2) * 38, h = q / 2 ? Y + 8 : Y,
+                                    v = q % 2 ? X + 8 : X;
+                        box(X - 2, h - 2, 16, 8, edge);
+                        box(v - 2, Y - 2, 8, 16, edge);
+                        box(X, h, 12, 4, k);
+                        box(v, Y, 4, 12, k);
                     }
-                    ui::rect(t, { x + 2, y + 2, 46, 46 }, C(120, 230, 130, 26));
                 }
             }
         }
+        t.draw(va);
     }
 
     // Quai va tru ve chung mot danh sach, xep theo do sau (y cua chan).
@@ -1664,7 +1702,7 @@ bool cgame::saveGame(const std::string& filename) const {
     }
     f << "map_id " << _currentMapId;
     auto put = [&](const char* k, const auto& v) { f << "\n" << k << " " << v; };
-    put("endless", _endless);
+    put("mode", _mode);
     put("branch", _map->branch);
     put("am", _am);
     put("event", _event);
@@ -1754,8 +1792,11 @@ bool cgame::peekSave(const std::string& filename, SaveInfo& o) {
         else if (k == "lives") {
             s >> o.lives;
         }
-        else if (k == "endless") {
-            s >> o.endless;
+        else if (k == "mode" || k == "endless") { // ban luu truoc khi co Thu thach chi co khoa endless 0/1
+            std::string rest;
+            if (!(s >> o.mode) || s >> rest || o.mode < CAMPAIGN || o.mode > (k == "mode" ? HARD : ENDLESS)) {
+                return false;
+            }
         }
     }
     return !o.map.empty() && o.lives > 0;
@@ -1809,6 +1850,8 @@ bool cgame::loadGame(const std::string& filename) {
         return false;
     }
     std::ifstream f(filename);
+    const int oldMode = _mode;
+    _mode = info.mode;
     resetGameStats();
     const int types = (int)_availableEnemyTypes.size();
     std::string line, k;
@@ -1839,11 +1882,7 @@ bool cgame::loadGame(const std::string& filename) {
                 to = sf::seconds(lim(x, 0.f, b));
             }
         };
-        if (k == "endless") {
-            I(i, 0, 1);
-            _endless = i;
-        }
-        else if (k == "branch") {
+        if (k == "branch") {
             if (s >> i && i >= 0) {
                 _map->forceBranch = i != 0;
                 _map->calculateEnemyPath(_currentMapId);
@@ -1970,9 +2009,10 @@ bool cgame::loadGame(const std::string& filename) {
             }
         }
     }
-    _maxLives = std::max(_maxLives, _lives);
+    capLives();
     _totalWaves = totalWavesForCurrentMap();
     if (_currentWave > _totalWaves || (_currentWave == _totalWaves && !_waveInProgress)) {
+        _mode = oldMode;
         resetGameStats();
         return false;
     }

@@ -40,6 +40,7 @@ enum Icon {
     I_BLAST,
     I_ROOT,
     I_NOTE,
+    I_CROWN,
     I_NONE = -1
 };
 

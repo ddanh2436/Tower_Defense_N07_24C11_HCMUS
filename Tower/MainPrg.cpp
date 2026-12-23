@@ -43,7 +43,8 @@ int main() {
         mode = sf::VideoMode(1024, 768);
     }
     sf::RenderWindow window(mode, sf::String(L"Hồi Chuông"), sf::Style::Fullscreen);
-    window.setFramerateLimit(60);
+    window.setVerticalSyncEnabled(true); // chạy theo tần số màn hình (60, 144 Hz...)
+    window.setFramerateLimit(240);       // chặn trên khi driver tắt vsync, để không ngốn máy
     applyLetterboxView(window);
     auto game = std::make_unique<cgame>();
     runApp(window, maps, *game);

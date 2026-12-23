@@ -66,6 +66,7 @@ public:
     };
 
     static const EventInfo EVENTS[EV_COUNT];
+    static constexpr int HARD_LIVES = 5; // tran mang cua Thu thach, khong gi vuot duoc
     static constexpr float BELL_R = 220, HUM_R = 200, FIRE_R = 115;
     // Hoa am: moi loai tru khac dung gan (HARM_R) +30% sat thuong; tru cung loai dat dan 25%.
     static constexpr float HARM_R = 200, HARM_K = .3f, COST_STEP = .25f;
@@ -98,8 +99,7 @@ public:
 
     struct SaveInfo {
         std::string map;
-        int wave = 0, lives = 0;
-        bool endless = false;
+        int wave = 0, lives = 0, mode = CAMPAIGN;
     };
 
     static bool peekSave(const std::string& filename, SaveInfo& out);
@@ -119,9 +119,9 @@ public:
 
     long calculateScore() const;
 
-    void setEndless(bool e) { _endless = e; }
+    void setMode(int m) { _mode = m; } // truoc loadMap: so mang tuy che do
 
-    bool isEndless() const { return _endless; }
+    int mode() const { return _mode; }
 
     int stars() const { return !_levelWon ? 0 : _lives >= _maxLives ? 3 : _lives * 2 >= _maxLives ? 2 : 1; }
 
@@ -150,7 +150,6 @@ private:
     std::vector<std::unique_ptr<cbasictower>> _towers;
     std::vector<cbullet> _bullets;
     std::map<std::string, std::vector<TowerLevelData>> _towerBlueprints;
-    std::map<std::string, sf::Texture> _textureManager;
     std::vector<EnemyType> _availableEnemyTypes;
     std::vector<FloatingText> _floats;
     std::mt19937 _rng;
@@ -170,13 +169,14 @@ private:
 
     std::vector<Strike> _strikes;
     int _lives = 0, _maxLives = 0, _money = 0, _currentWave = 0, _totalWaves = 0, _enemiesPerWave = 0,
-        _enemiesSpawnedThisWave = 0, _enemiesDefeated = 0, _speedStep = 0, _currentWaveEnemyTypeIndex = -1;
+        _enemiesSpawnedThisWave = 0, _enemiesDefeated = 0, _speedStep = 0, _currentWaveEnemyTypeIndex = -1,
+        _mode = CAMPAIGN;
     std::vector<int> _spawnQueue, _pendingWaveQueue;
     int _pendingWaveNumber = -1;
     sf::Time _timeSinceLastSpawn, _spawnInterval, _intermissionTimer, _levelTime;
     bool _instructionsDismissed = false, _isGameOver = false, _levelWon = false, _waveInProgress = false,
-         _inIntermission = false, _isPaused = false, _levelIsActive = false, _endless = false, _settled = false;
-    float _am = 50, _fireCd = 0, _time = 0, _bolt = 0, _leakT = 0, _denyT = 0, _bannerT = 0, _clang = -1,
+         _inIntermission = false, _isPaused = false, _levelIsActive = false, _settled = false;
+    float _am = 50, _fireCd = 0, _time = 0, _trailT = 0, _bolt = 0, _leakT = 0, _denyT = 0, _bannerT = 0, _clang = -1,
           _flashAt = -1, _goldShake = 0, _heartShake = 0, _goldBump = 0, _sellArm = 0;
     Cast _cast = NONE;
     std::string _deny;
@@ -216,8 +216,11 @@ private:
     void buildWaveComposition();
 
     int callBonus() const {
-        return _inIntermission ? int(_intermissionTimer.asSeconds()) * progress().val(UP_EARLY) : 0;
+        const int perSec = progress().val(UP_EARLY) * (_mode == HARD ? 2 : 1);
+        return _inIntermission ? int(_intermissionTimer.asSeconds()) * perSec : 0;
     }
+
+    void capLives(); // giu so mang trong tran cua che do
 
     void step(float dt);
     void stormStrike();
