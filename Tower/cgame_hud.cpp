@@ -384,7 +384,7 @@ void cgame::hudTowerBar(sf::RenderTarget& t) {
         text(t, towerName(O[ht]), r.left + 28, r.top + 44, 48, YELLOW);
         para(t, ROLE[ht], r.left + 28, r.top + 74, 32, W - 56, CREAM);
         char b[64];
-        std::snprintf(b, sizeof b, "%.1f giây", d.fireRate);
+        std::snprintf(b, sizeof b, "%.2fs", d.fireRate);
         const std::string v[] = { std::to_string(d.damage), std::to_string(int(d.range)), b };
         const char* n[] = { "Sát thương", "Tầm", "Nhịp bắn" };
         const int ic[] = { I_DAGGER, I_TARGET, I_CLOCK };
@@ -396,8 +396,9 @@ void cgame::hudTowerBar(sf::RenderTarget& t) {
         }
     }
     else if (!_placing.empty()) {
-        panel(t, { 460, 834, 1000, 64 });
-        const float y = 865;
+        // Nam o nua man hinh khong co con tro, de khong che mui ten huong quai quanh cho dang dat.
+        const float top = _in.m.y < 540 ? 834.f : 168.f, y = top + 31;
+        panel(t, { 460, top, 1000, 64 });
         chevron(t, { 504, y }, { 1, 0 }, 24, C(255, 205, 70));
         text(t, "trúng lưng", 530, y, 32, CREAM);
         chevron(t, { 716, y }, { 1, 0 }, 24, C(120, 170, 240));
