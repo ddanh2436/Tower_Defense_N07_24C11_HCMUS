@@ -70,6 +70,8 @@ struct MapTile {
 
 class cmap {
 private:
+    std::string _bgPath;
+    std::vector<sf::Vector2f> _waypoints;
     std::vector<std::vector<MapTile>> _grid;
 
     std::vector<Bush> _bushes;
@@ -216,7 +218,19 @@ private:
 public:
     cmap(const std::string& dataFilePath, const std::string& mapId);
     void calculateEnemyPath(const std::string& mapId);
-    void render(sf::RenderWindow& window);
+    void render(sf::RenderTarget& window);
+
+    // Map moi: mot anh nen ve san, diem re / den / mau troi doc tu tep du lieu.
+    struct Lamp0 {
+        sf::Vector2f p;
+        float r;
+        sf::Color c;
+    };
+
+    std::vector<Lamp0> lights;
+    bool night = false;
+    sf::Color ambient = sf::Color::White, fog = sf::Color::Transparent;
+    int branch = -1, forceBranch = -1; // nhanh re cua MAP_4, luu vao tep save
     TileType getTileType(int row, int col) const;
     bool isBuildable(int row, int col) const;
     cpoint getPixelPosition(float row, float col, PositionContext context = PositionContext::EnemyPath) const;

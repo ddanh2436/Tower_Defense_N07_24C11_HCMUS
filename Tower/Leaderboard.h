@@ -3,7 +3,6 @@
 
 #include <string>
 #include <vector>
-#include <SFML/Graphics.hpp>
 
 
 struct ScoreEntry {
@@ -21,16 +20,15 @@ struct ScoreEntry {
 
 class Leaderboard {
 public:
-    Leaderboard();
+    explicit Leaderboard(const std::string& file = "data/leaderboards.txt");
     void addScore(const std::string& playerName, long score, int enemies, float time);
     void loadFromFile(const std::string& filename);
     void saveToFile(const std::string& filename) const;
     const std::vector<ScoreEntry>& getScores() const;
-    void draw(sf::RenderWindow& window); 
 
 private:
     std::vector<ScoreEntry> _scores;
-    sf::Font _font;
+    std::string _file;
     const size_t _maxEntries = 10; 
     void sortScores(); 
 };

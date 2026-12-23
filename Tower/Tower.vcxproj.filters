@@ -15,69 +15,123 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="MainPrg.cpp">
+    <ClCompile Include="app.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="carchertower.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cbasictower.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cbullet.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ccannontower.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cenemy.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cgame.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cgame_hud.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cmap.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cnewtowers.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="cpoint.cpp">
-      <Filter>Resource Files</Filter>
+      <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ctool.cpp">
-      <Filter>Resource Files</Filter>
+      <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cenemy.cpp">
-      <Filter>Resource Files</Filter>
+    <ClCompile Include="fx.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cbullet.cpp">
-      <Filter>Resource Files</Filter>
+    <ClCompile Include="gamedata.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cmap.cpp">
-      <Filter>Resource Files</Filter>
-    </ClCompile>
-    <ClCompile Include="cgame.cpp">
-      <Filter>Resource Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Menu.cpp">
-      <Filter>Resource Files</Filter>
-    </ClCompile>
-    <ClCompile Include="SoundManager.cpp">
-      <Filter>Resource Files</Filter>
-    </ClCompile>
-    <ClCompile Include="TextureManager.cpp">
-      <Filter>Resource Files</Filter>
+    <ClCompile Include="GameView.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Leaderboard.cpp">
-      <Filter>Resource Files</Filter>
+      <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cbasictower.cpp">
-      <Filter>Resource Files</Filter>
+    <ClCompile Include="MainPrg.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="carchertower.cpp">
-      <Filter>Resource Files</Filter>
+    <ClCompile Include="meta.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="ccannontower.cpp">
-      <Filter>Resource Files</Filter>
+    <ClCompile Include="screens.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SoundManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="TextureManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="app.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="carchertower.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cbasictower.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cbullet.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ccannontower.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cenemy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cgame.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cmap.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cnewtowers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="cpoint.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ctool.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="cenemy.h">
+    <ClInclude Include="fx.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="cbullet.h">
+    <ClInclude Include="GameView.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="cmap.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="cgame.h">
+    <ClInclude Include="Leaderboard.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Menu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="meta.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="screens.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SoundManager.h">
@@ -86,16 +140,7 @@
     <ClInclude Include="TextureManager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Leaderboard.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="cbasictower.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="carchertower.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="ccannontower.h">
+    <ClInclude Include="ui.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

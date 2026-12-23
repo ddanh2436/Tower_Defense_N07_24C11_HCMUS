@@ -26,6 +26,7 @@ cbullet::cbullet(const std::string& texturePath, const cpoint& startPosition, co
     _sprite.setOrigin(bounds.width / 2.f, bounds.height / 2.f);
     _sprite.setPosition(_position.toVector2f());
 
+    origin = last = _position.toVector2f();
     float length = lengthOf(targetDirection);
     if (length != 0.f) {
         _velocity = (targetDirection / length) * _speed;
@@ -72,6 +73,7 @@ void cbullet::update(sf::Time deltaTime) {
         return;
     }
 
+    last = _position.toVector2f();
     _position.x += _velocity.x * deltaTime.asSeconds();
     _position.y += _velocity.y * deltaTime.asSeconds();
     _sprite.setPosition(_position.toVector2f());
@@ -82,7 +84,7 @@ void cbullet::update(sf::Time deltaTime) {
     _sprite.setRotation(std::atan2(_velocity.y, _velocity.x) * 180.f / pi);
 }
 
-void cbullet::render(sf::RenderWindow& window) {
+void cbullet::render(sf::RenderTarget& window) {
     if (!_isActive) return;
 
     if (_textureLoaded) {

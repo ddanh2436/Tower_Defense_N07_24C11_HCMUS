@@ -43,7 +43,8 @@ namespace SoundManager {
 
 
     void initialize() {
-        std::cout << "SoundManager initializing... Global sound is " << (isGlobalSoundEnabled ? "ON" : "OFF") << std::endl;
+        std::cout << "SoundManager initializing... Global sound is " << (isGlobalSoundEnabled ? "ON" : "OFF")
+                  << std::endl;
         std::cout << "Game music is initially " << (gameMusicOn ? "ON" : "OFF") << std::endl;
         std::cout << "Master volume is initially " << masterVolumeSetting << std::endl;
     }
@@ -87,7 +88,8 @@ namespace SoundManager {
     }
     // ------------------------
 
-    bool playBackgroundMusic(const std::string& filePath, float baseTrackDefaultVolume /*unused for now, masterVolumeSetting is king*/, bool loop) {
+    bool playBackgroundMusic(const std::string& filePath,
+                             float baseTrackDefaultVolume /*unused for now, masterVolumeSetting is king*/, bool loop) {
         if (backgroundMusic.getStatus() == sf::Music::Playing && currentTrackPath == filePath) {
             applyAllVolumeSettings(); 
             backgroundMusic.setLoop(loop); 

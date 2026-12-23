@@ -1,4 +1,5 @@
 ﻿#include "cmap.h"
+#include "TextureManager.h"
 #include <iostream>
 #include <vector>
 #include <algorithm>
@@ -8,6 +9,7 @@
 #include <sstream>
 #include <map>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <random>
     
@@ -59,7 +61,9 @@ void cmap::loadMapFromTxtFile(const std::string& filePath, const std::string& ma
     decorationFuncs["addLog2At"] = [this](int r, int c) { this->addLog2At(r, c); };
     decorationFuncs["addLog3At"] = [this](int r, int c) { this->addLog3At(r, c); };
     decorationFuncs["addLog4At"] = [this](int r, int c) { this->addLog4At(r, c); };
-    decorationFuncs["addComboLogCampStoneFlowerGrassAt"] = [this](int r, int c) { this->addComboLogCampStoneFlowerGrassAt(r, c); };
+    decorationFuncs["addComboLogCampStoneFlowerGrassAt"] = [this](int r, int c) {
+        this->addComboLogCampStoneFlowerGrassAt(r, c);
+    };
     decorationFuncs["addCamp2At"] = [this](int r, int c) { this->addCamp2At(r, c); };
     decorationFuncs["addCamp4At"] = [this](int r, int c) { this->addCamp4At(r, c); };
     decorationFuncs["addCamp5At"] = [this](int r, int c) { this->addCamp5At(r, c); };
@@ -134,7 +138,39 @@ void cmap::loadMapFromTxtFile(const std::string& filePath, const std::string& ma
             if (line == "decorations") { inDecorationsSection = true; inLayoutSection = false; continue; }
             if (line == "enddecorations") { inDecorationsSection = false; continue; }
 
-            if (inLayoutSection) {
+            if (!inLayoutSection && !inDecorationsSection) {
+                auto hex = [](const std::string& h, int a = 255) {
+                    const unsigned v = std::stoul(h, nullptr, 16);
+                    return sf::Color(v >> 16, v >> 8 & 255, v & 255, a);
+                };
+                std::stringstream ss(line);
+                std::string k, h;
+                ss >> k;
+                if (k == "background") {
+                    ss >> _bgPath;
+                }
+                else if (k == "ambient" && ss >> h) {
+                    ambient = hex(h);
+                    night = true;
+                }
+                else if (k == "fog") {
+                    int a = 0;
+                    ss >> h >> a;
+                    fog = hex(h, a);
+                }
+                else if (k == "waypoint") {
+                    sf::Vector2f p;
+                    ss >> p.y >> p.x;
+                    _waypoints.push_back(p);
+                }
+                else if (k == "light") {
+                    Lamp0 l;
+                    ss >> l.p.x >> l.p.y >> l.r >> h;
+                    l.c = hex(h);
+                    lights.push_back(l);
+                }
+            }
+            else if (inLayoutSection) {
                 std::vector<int> row;
                 std::stringstream ss(line);
                 int tileId;
@@ -221,7 +257,8 @@ void cmap::assignTileTextures() {
     for (int r = 0; r < getMapHeightTiles(); ++r) {
         for (int c = 0; c < getMapWidthTiles(); ++c) {
             MapTile& currentTile = _grid[r][c];
-            currentTile.sprite.setPosition(static_cast<float>(c * CURRENT_TILE_SIZE), static_cast<float>(r * CURRENT_TILE_SIZE));
+            currentTile.sprite.setPosition(static_cast<float>(c * CURRENT_TILE_SIZE),
+                                           static_cast<float>(r * CURRENT_TILE_SIZE));
             currentTile.sprite.setScale(scaleFactor, scaleFactor);
 
             int tileID = currentTile.originalMapDataValue;
@@ -268,6 +305,13 @@ namespace std {
 }
     
 void cmap::calculateEnemyPath(const std::string& mapId) {
+    if (!_waypoints.empty()) {
+        _enemyPath.clear();
+        for (auto& w : _waypoints) {
+            _enemyPath.push_back(getPixelPosition(w.y, w.x));
+        }
+        return;
+    }
     if (strcmp(mapId.c_str(), "MAP_1") == 0) {
         _enemyPath = {
              getPixelPosition(8.5f, -1.5f, PositionContext::EnemyPath), 
@@ -338,10 +382,8 @@ void cmap::calculateEnemyPath(const std::string& mapId) {
         };
     }
     else if (strcmp(mapId.c_str(), "MAP_4") == 0) {
-        std::random_device rd;
-        std::mt19937 gen(rd());
-        std::bernoulli_distribution boolRandom(0.5);
-        bool randomBool = boolRandom(gen);
+        const bool randomBool = forceBranch == 1;
+        branch = randomBool; // cgame chon nhanh va luu vao ban luu
         if (randomBool == 1) {
             _enemyPath = {
                  getPixelPosition(8.5f, -1.5f, PositionContext::EnemyPath),
@@ -377,7 +419,13 @@ void cmap::calculateEnemyPath(const std::string& mapId) {
     std::cout << "TAO DUONG DI THEO DIEM RE. So diem tham chieu: " << _enemyPath.size() << std::endl;
 }
 
-void cmap::render(sf::RenderWindow& window) {
+void cmap::render(sf::RenderTarget& window) {
+    if (!_bgPath.empty()) {
+        sf::Sprite b(TextureManager::getTexture(_bgPath));
+        b.setScale(2, 2);
+        window.draw(b);
+        return;
+    }
     for (int r = 0; r < getMapHeightTiles(); ++r) {
         for (int c = 0; c < getMapWidthTiles(); ++c) {
             const auto& currentTile = _grid[r][c];

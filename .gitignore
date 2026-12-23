@@ -361,3 +361,12 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Tower Defense: ban build, anh chup va tep tam cua tests/harness.cpp
+/build/
+shots/
+Tower/data/_*
+# Tep rieng cua nguoi choi, game tu tao khi can
+Tower/data/savegame.txt
+Tower/data/leaderboards.txt
+Tower/data/progress.txt

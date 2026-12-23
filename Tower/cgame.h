@@ -1,236 +1,294 @@
 ﻿#ifndef CGAME_H
 #define CGAME_H
-
 #include "cmap.h"
 #include "cenemy.h"
 #include "cbullet.h"
-#include <SFML/Graphics.hpp>
-#include <vector>
-#include <string>
-#include <memory>
-#include <random>
-#include <sstream>
 #include "cbasictower.h"
-
-class cbasictower;
-class cenemy;
-class cbullet;
-
-const std::string FONT_PATH = "assets/pixel_font.ttf";
-const std::string TOWER_TEXTURE_PATH = "assets/4.png";
-const std::string BULLET_TEXTURE_PATH = "bullet.png";
+#include "fx.h"
+#include "ui.h"
+#include "meta.h"
+#include <SFML/Graphics.hpp>
+#include <memory>
+#include <map>
+#include <set>
+#include <random>
+#include <string>
+#include <vector>
 
 struct EnemyType {
     std::string name;
-    float speed;
-    int health;
-    float scale;
-    int moneyValue;
-    int armour;     // Flat damage soaked per hit.
-    int livesCost;  // Lives lost if this one gets through.
+    float speed = 0;
+    int health = 0;
+    float scale = 1;
+    int moneyValue = 0;
+    int armour = 0;    // Flat damage soaked per hit (mat truoc).
+    int livesCost = 1; // Lives lost if this one gets through.
     std::map<EnemyState, std::map<MovementDirection, std::string>> texturePaths;
-
     sf::Vector2i frameSize;
-    int frameCount;
-    int stride;
+    int frameCount = 0;
+    int stride = 0;
+    int armourBack = -1; // -1 = nua giap truoc
+    bool flying = false, bellProof = false;
 
-    EnemyType()
-        : name("Enemy"), speed(0.0f), health(0), scale(1.0f), moneyValue(0),
-        armour(0), livesCost(1), frameCount(0), stride(0) {
-    }
+    enum Kind { PLAIN, HEALER, GOLEM, SPLITTER };
+
+    int kind = PLAIN;
+    std::string tip;     // mot cau cach khac
+    std::string counter; // tru nen dung, hien o bang dot va goi y cuoi tran
+    sf::Color color;     // mau manh vo khi chet
 };
 
-// A short-lived expanding ring, drawn where the player calls down the strike.
-struct AbilityBlast {
-    sf::Vector2f position;
-    float radius = 0.f;
-    sf::Time elapsed;
-    sf::Time duration = sf::seconds(0.45f);
-};
-
-// Small rising label used for gold pickups and wave bonuses.
 struct FloatingText {
-    sf::Text text;
-    sf::Time remaining;
-    float riseSpeed = 42.f;
+    std::string s;
+    sf::Vector2f p;
+    sf::Color c;
+    float t;
+    int size;
+    int icon;
 };
-
-struct TowerSelectionButton {
-    sf::RectangleShape buttonShape; 
-    sf::Sprite towerIcon;           
-    sf::Text costText;
-    sf::Text nameText;
-    std::string towerTypeId;
-    bool isEnabled = false;         
-};
-
 
 class cgame {
 public:
+    enum Event { EV_NONE = -1, EV_RED, EV_FOG, EV_STORM, EV_MARKET, EV_SILENT, EV_COUNT };
+
+    struct EventInfo {
+        const char* name;
+        const char* good;
+        const char* bad;
+        int icon;
+    };
+
+    static const EventInfo EVENTS[EV_COUNT];
+    static constexpr float BELL_R = 220, HUM_R = 200, FIRE_R = 115;
+    // Hoa am: moi loai tru khac dung gan (HARM_R) +30% sat thuong; tru cung loai dat dan 25%.
+    static constexpr float HARM_R = 200, HARM_K = .3f, COST_STEP = .25f;
+
     cgame();
     ~cgame();
-
     void loadMap(const std::string& mapId, const std::string& dataFilePath);
     void resetGame();
     void handleInput(const sf::Event& event, sf::RenderWindow& window);
     void update(sf::Time deltaTime);
     void render(sf::RenderWindow& window);
-    void setPaused(bool paused);
-    bool isPaused() const;
-    bool isGameOver() const;
-    bool hasWon() const;
+
+    void setPaused(bool p) { _isPaused = p; }
+
+    bool isPaused() const { return _isPaused; }
+
+    bool isGameOver() const { return _isGameOver || _levelWon; }
+
+    bool hasWon() const { return _levelWon; }
+
     const TowerLevelData* getTowerNextLevelData(const std::string& typeId, int currentLevel) const;
     sf::Texture& getTexture(const std::string& texturePath);
 
-    int getLives() const;
-    int getMaxLives() const;
+    int getLives() const { return _lives; }
 
-    void saveGame(const std::string& filename) const;
-    bool loadGame(const std::string& filename);
-    std::string getCurrentMapId() const;
+    int getMaxLives() const { return _maxLives; }
 
-    // Returns true if it consumed the request (a pending build or an open
-    // tower panel), so the caller knows whether ESC should open the pause menu.
+    bool saveGame(const std::string& filename) const; // false neu tran da xong hoac khong ghi duoc
+    bool loadGame(const std::string& filename);       // can loadMap dung map truoc; false neu tep hong hoac het mang
+
+    struct SaveInfo {
+        std::string map;
+        int wave = 0, lives = 0;
+        bool endless = false;
+    };
+
+    static bool peekSave(const std::string& filename, SaveInfo& out);
+
+    std::string getCurrentMapId() const { return _currentMapId; }
+
+    // True if it consumed the request, so ESC only opens the pause menu when there is nothing to cancel.
     bool cancelPendingAction();
 
-    // Player ability, in the spirit of Kingdom Rush's Rain of Fire: a manually
-    // aimed area strike on a cooldown, giving the player something to do while
-    // a wave is running instead of only watching.
-    bool isAbilityReady() const;
-    float getAbilityCooldownRatio() const;
+    bool isAbilityReady() const { return _fireCd <= 0; }
 
-    int getEnemiesDefeated() const;
-    sf::Time getLevelTime() const;
+    int getEnemiesDefeated() const { return _enemiesDefeated; }
+
+    sf::Time getLevelTime() const { return _levelTime; }
+
+    int getWave() const { return _currentWave; }
+
     long calculateScore() const;
-    void setupTowerSelectionPanel(sf::RenderWindow& window);
+
+    void setEndless(bool e) { _endless = e; }
+
+    bool isEndless() const { return _endless; }
+
+    int stars() const { return !_levelWon ? 0 : _lives >= _maxLives ? 3 : _lives * 2 >= _maxLives ? 2 : 1; }
+
+    std::string hint() const; // mot cau goi y cho man ket thuc, dua tren con da lot cong
+    int settle();             // ket so mot lan khi het tran: cong manh dong, tra ve so vua nhan
+
+    const std::vector<EnemyType>& enemyTypes() const { return _availableEnemyTypes; }
+
+    // Tru goi vao day
+    Fx fx;
+    void zapChain(sf::Vector2f muzzle, sf::Vector2f towerPos, cenemy* first, int dmg, int jumps, int level);
+    bool damageEnemy(cenemy& e, int dmg, const sf::Vector2f* from, bool ignoreArmour = false, float armourK = 1);
+    int towerCost(const std::string& type) const; // + COST_STEP gia goc cho moi tru cung loai dang co
+    // So loai tru khac trong HARM_R; links nhan con gan nhat cua moi loai.
+    int harmony(sf::Vector2f p, const std::string& type, std::vector<const cbasictower*>* links = nullptr) const;
+    static const std::vector<std::string>& towerOrder();
+    static const char* towerName(const std::string& id);
+    static int unlockMapEnemies(const std::string& mapId, std::vector<int>& out);
+
 private:
-    cmap* _map;
+    enum Cast { NONE, BELL, HUM, FIRE };
+
+    cmap* _map = nullptr;
     std::string _currentMapId;
     std::vector<cenemy> _enemies;
-    // Scratch buffer of depth-sorted enemies, rebuilt each frame for drawing.
-    std::vector<cenemy*> _renderOrder;
     std::vector<std::unique_ptr<cbasictower>> _towers;
     std::vector<cbullet> _bullets;
     std::map<std::string, std::vector<TowerLevelData>> _towerBlueprints;
     std::map<std::string, sf::Texture> _textureManager;
-    sf::Font _gameFont;
-    sf::Text _livesText;
-    sf::Text _moneyText;
-    sf::Text _waveText;
-    sf::Text _messageText;
-    sf::Text _timerText;
-    sf::Text _costText;
-    sf::RectangleShape _uiPanel;
-    sf::Texture _heartIcon;
-    sf::Texture _coinIcon;
-    sf::Texture _waveIcon;
-    sf::Sprite _livesIconSprite;
-    sf::Sprite _moneyIconSprite;
-    sf::Sprite _waveIconSprite;
-    sf::Texture _pauseButtonTexture;
-    sf::Sprite _pauseButtonSprite;
-    sf::Texture _ffButtonTexture;
-    sf::Sprite _ffButtonSprite;
-    sf::RectangleShape _sellButton;
-    sf::Text _sellText;
-    sf::Text _sellValueText;
-
-    int _lives;
-    int _maxLives;
-    // Enemy types queued for the current wave, in spawn order.
-    std::vector<int> _spawnQueue;
-    bool _instructionsDismissed;
-    int _totalWaves;
-    sf::Text _hintText;
-    sf::Text _waveProgressText;
-    sf::RectangleShape _startWaveButton;
-    sf::Text _startWaveText;
-    sf::Text _speedLabel;
-    int _speedStep;
-    // Ability state.
-    sf::Time _abilityCooldown;
-    sf::Time _abilityMaxCooldown;
-    bool _selectingAbilityTarget;
-    sf::RectangleShape _abilityButton;
-    sf::RectangleShape _abilityCooldownBar;
-    sf::Text _abilityText;
-    std::vector<AbilityBlast> _abilityBlasts;
-    // Feedback and preview.
-    std::vector<FloatingText> _floatingTexts;
-    std::vector<int> _pendingWaveQueue;
-    int _pendingWaveNumber;
-    sf::Text _wavePreviewText;
-    int _money;
-    int _currentWave;
-    int _enemiesPerWave;
-    sf::Time _timeSinceLastSpawn;
-    sf::Time _spawnInterval;
-    int _enemiesSpawnedThisWave;
-    cbasictower* _selectedTower;
-    bool _isGameOver;
-    bool _levelWon;
-    bool _waveInProgress;
-    bool _inIntermission;
-    sf::Time _intermissionTime;
-    sf::Time _intermissionTimer;
-    bool _selectingTowerToBuild;
-    std::string _selectedTowerTypeTexturePath;
-    sf::Sprite _towerPlacementPreview;
-    bool _canPlaceTower;
-    std::string _selectedTowerType;
-    sf::RectangleShape _upgradeButton;
-    sf::Text _upgradeText;
-    bool _isUpgradePanelVisible;
     std::vector<EnemyType> _availableEnemyTypes;
-    int _currentWaveEnemyTypeIndex;
+    std::vector<FloatingText> _floats;
     std::mt19937 _rng;
-    bool _isPaused;
-    bool _isFastForward;
-    float _gameSpeedMultiplier;
-    int _enemiesDefeated;
-    sf::Time _levelTime;
-    bool _levelIsActive;
-    sf::RectangleShape _towerPanel;
-    std::vector<TowerSelectionButton> _towerSelectionButtons;
-    void loadFont();
-    void setupUI();
-    void resetGameStats();
-    void startNextWave();
-    void spawnEnemy();
-    void handleCollisions();
-    void updateEnemies(sf::Time deltaTime);
-    void updateTowers(sf::Time deltaTime);
-    void updateBullets(sf::Time deltaTime);
-    void cleanupInactiveObjects();
-    void updateTowerPlacementPreview(sf::RenderWindow& window);
-    void updateInterMission(sf::Time deltaTime);
+
+    struct Spawn {
+        int type;
+        float at;
+        float hpK;
+    };
+
+    std::vector<Spawn> _pendingSpawns; // slime con, chen sau khi duyet xong
+
+    struct Strike {
+        sf::Vector2f p;
+        float t;
+    };
+
+    std::vector<Strike> _strikes;
+    int _lives = 0, _maxLives = 0, _money = 0, _currentWave = 0, _totalWaves = 0, _enemiesPerWave = 0,
+        _enemiesSpawnedThisWave = 0, _enemiesDefeated = 0, _speedStep = 0, _currentWaveEnemyTypeIndex = -1;
+    std::vector<int> _spawnQueue, _pendingWaveQueue;
+    int _pendingWaveNumber = -1;
+    sf::Time _timeSinceLastSpawn, _spawnInterval, _intermissionTimer, _levelTime;
+    bool _instructionsDismissed = false, _isGameOver = false, _levelWon = false, _waveInProgress = false,
+         _inIntermission = false, _isPaused = false, _levelIsActive = false, _endless = false, _settled = false;
+    float _am = 50, _fireCd = 0, _time = 0, _bolt = 0, _leakT = 0, _denyT = 0, _bannerT = 0, _clang = -1,
+          _goldShake = 0, _heartShake = 0, _goldBump = 0, _sellArm = 0;
+    Cast _cast = NONE;
+    std::string _deny;
+    sf::Vector2f _denyP;
+    std::map<int, int> _leaks;
+    int _bellsUsed = 0;
+    std::set<std::string> _towerPaths;
+    sf::RenderTexture _ground;
+    bool _groundReady = false;
+    int _event = EV_NONE;
+    std::vector<int> _eventChoices;
+    int _eventDoneWave = 0;
+    std::string _placing;
+    cbasictower* _selected = nullptr;
+    int _toast = -1;
+    float _toastT = 0;
+    // HUD tuc thi: click roi vao HUD duoc xu ly o lan ve ke tiep
+    ui::In _in;
+    std::vector<sf::FloatRect> _hud;
+    sf::RenderTexture _world, _light;
+    bool _rtReady = false;
+
     void setupEnemyTypes();
     void setupTowerTypes();
-    void handleTowerSelection(const sf::Vector2f& mousePos);
-    void handleUpgrade();
-    void renderTowerUI(sf::RenderWindow& window);
-    void handleSell();
-    void updateUpgradePanel();
-    void selectTowerToBuild(const std::string& typeId);
-    void renderInstructionPanel(sf::RenderWindow& window);
-    void updateTowerSelectionPanel();
-    void renderTowerSelectionPanel(sf::RenderWindow& window);
-    void renderBuildableTiles(sf::RenderWindow& window);
-    void buildWaveComposition();
-    int totalWavesForCurrentMap() const;
-    void applySplashDamage(const sf::Vector2f& center, float radius, int damage,
-        int alreadyHitEnemyId, bool ignoreArmour = false);
-    void awardWaveClearBonus();
+    void setupNewTypes();
+    void resetGameStats();
+    void startNextWave();
     void requestNextWave();
-    void updateHudText();
+    void spawnEnemy();
+    void addEnemy(int type, float hpK, float at);
+    float hpScale(int wave) const;
+    int fireDamage() const;
+    int totalWavesForCurrentMap() const;
     std::vector<int> makeWaveComposition(int waveNumber);
     void ensurePendingWave();
-    std::string describeWave(const std::vector<int>& queue) const;
-    void castAbilityAt(const sf::Vector2f& target);
-    void updateEffects(sf::Time deltaTime);
-    void renderEffects(sf::RenderWindow& window);
-    void spawnFloatingText(const sf::Vector2f& position, const std::string& label, const sf::Color& color);
-    void onEnemyKilled(cenemy& enemy);
-};
+    void buildWaveComposition();
 
+    int callBonus() const {
+        return _inIntermission ? int(_intermissionTimer.asSeconds()) * progress().val(UP_EARLY) : 0;
+    }
+
+    void step(float dt);
+    void stormStrike();
+    void finishWave();
+    void handleKey(sf::Keyboard::Key k);
+    void handleClick();
+    void loadTower(std::istream& s);
+    void loadEnemy(std::istream& s);
+    void refreshHarmony();
+    std::vector<std::pair<int, int>> waveSummary() const;
+    float gateDanger() const;
+    void updateEnemies(float dt);
+    void updateBullets(sf::Time dt);
+    void handleCollisions();
+    void cleanupInactiveObjects();
+    void applySplashDamage(const sf::Vector2f& center, float radius, int damage, int skipId, bool ignoreArmour,
+                           bool hitsAir);
+    void onEnemyKilled(cenemy& enemy);
+    void castAt(Cast c, sf::Vector2f p);
+    void armCast(Cast c);
+    bool castReady(Cast c) const;
+    void gainAm(float v);
+    void offerEvent();
+    void chooseEvent(int which); // -1 = bo qua
+    bool tryBuild(const std::string& type, sf::Vector2i cell);
+    void selectTowerToBuild(const std::string& typeId);
+    bool canBuildAt(sf::Vector2i cell) const;
+    void upgradeSelected();
+    void sellSelected();
+    void cycleSpeed();
+    void say(sf::Vector2f p, const std::string& s, sf::Color c, int size = 32, int icon = -1);
+
+    void deny(const std::string& s) { deny(s, _in.m.x < 0 ? sf::Vector2f(960, 836) : _in.m + sf::Vector2f(0, -96)); }
+
+    void deny(const std::string& s, sf::Vector2f p) {
+        _deny = s;
+        _denyP = p;
+        _denyT = 1.6f;
+    }
+
+    void lackGold(int cost);
+    // ve
+    void renderWorld();
+    void renderPath(sf::RenderTarget& t);
+    void renderLight();
+    void renderFog();
+    void renderOverlay(sf::RenderTarget& t);
+    void overlayMarks(sf::RenderTarget& t);
+    void overlayGate(sf::RenderTarget& t);
+    void overlayPlacing(sf::RenderTarget& t);
+    void overlayCast(sf::RenderTarget& t);
+    void dashedCircle(sf::RenderTarget& t, sf::Vector2f c, float r, sf::Color col);
+    int harmonyLinks(sf::RenderTarget& t, sf::Vector2f p, const std::string& type);
+    void renderHud(sf::RenderWindow& w);
+    void hudBanner(sf::RenderTarget& t);
+    void hudDeny(sf::RenderTarget& t);
+    void hudStats(sf::RenderTarget& t);
+    void hudSpeed(sf::RenderTarget& t);
+    void hudWave(sf::RenderTarget& t);
+    void hudWaveTip(sf::RenderTarget& t, const EnemyType& e, int wave, float centre);
+    void hudSpells(sf::RenderTarget& t);
+    void hudTowerBar(sf::RenderTarget& t);
+    void hudCallWave(sf::RenderTarget& t);
+    void hudTower(sf::RenderTarget& t);
+    void hudToast(sf::RenderTarget& t);
+    void hudEvent(sf::RenderTarget& t);
+    void hudHelp(sf::RenderTarget& t);
+    void hudBoss(sf::RenderTarget& t);
+    sf::FloatRect towerPanel() const;
+    void towerIcon(sf::RenderTarget& t, const std::string& id, int level, float cx, float cy, float scale,
+                   sf::Color c = sf::Color::White);
+    void chevron(sf::RenderTarget& t, sf::Vector2f p, sf::Vector2f d, float s, sf::Color c);
+
+    void hudPanel(sf::RenderTarget& t, sf::FloatRect r) {
+        _hud.push_back(r);
+        ui::panel(t, r);
+    }
+
+    void enemyIcon(sf::RenderTarget& t, int type, float cx, float cy, float box);
+    friend struct Harness;
+};
 #endif // CGAME_H
